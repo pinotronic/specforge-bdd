@@ -1,0 +1,237 @@
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+
+use super::{
+    enums::ValidationStatus,
+    errors::DomainError,
+    ids::{ActorId, FeatureId, ProjectId},
+};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Feature {
+    id: FeatureId,
+    project_id: ProjectId,
+    code: String,
+    title: String,
+    description: String,
+    actor_id: Option<ActorId>,
+    expected_result: String,
+    status: ValidationStatus,
+    created_at: DateTime<Utc>,
+    updated_at: DateTime<Utc>,
+}
+
+impl Feature {
+    pub fn new(
+        id: FeatureId,
+        project_id: ProjectId,
+        code: impl Into<String>,
+        title: impl Into<String>,
+        now: DateTime<Utc>,
+    ) -> Result<Self, DomainError> {
+        let code = code.into();
+        let title = title.into();
+        if code.trim().is_empty() {
+            return Err(DomainError::EmptyCode);
+        }
+        if title.trim().is_empty() {
+            return Err(DomainError::EmptyTitle);
+        }
+        Ok(Self {
+            id,
+            project_id,
+            code,
+            title,
+            description: String::new(),
+            actor_id: None,
+            expected_result: String::new(),
+            status: ValidationStatus::Draft,
+            created_at: now,
+            updated_at: now,
+        })
+    }
+
+    pub fn id(&self) -> &FeatureId {
+        &self.id
+    }
+
+    pub fn project_id(&self) -> &ProjectId {
+        &self.project_id
+    }
+
+    pub fn code(&self) -> &str {
+        &self.code
+    }
+
+    pub fn title(&self) -> &str {
+        &self.title
+    }
+
+    pub fn description(&self) -> &str {
+        &self.description
+    }
+
+    pub fn actor_id(&self) -> Option<&ActorId> {
+        self.actor_id.as_ref()
+    }
+
+    pub fn expected_result(&self) -> &str {
+        &self.expected_result
+    }
+
+    pub fn status(&self) -> &ValidationStatus {
+        &self.status
+    }
+
+    pub fn created_at(&self) -> DateTime<Utc> {
+        self.created_at
+    }
+
+    pub fn updated_at(&self) -> DateTime<Utc> {
+        self.updated_at
+    }
+
+    pub fn assign_actor(&mut self, actor_id: ActorId, now: DateTime<Utc>) {
+        self.actor_id = Some(actor_id);
+        self.updated_at = now;
+    }
+
+    pub fn unassign_actor(&mut self, now: DateTime<Utc>) {
+        self.actor_id = None;
+        self.updated_at = now;
+    }
+
+    pub fn update_title(
+        &mut self,
+        title: impl Into<String>,
+        now: DateTime<Utc>,
+    ) -> Result<(), DomainError> {
+        let title = title.into();
+        if title.trim().is_empty() {
+            return Err(DomainError::EmptyTitle);
+        }
+        self.title = title;
+        self.updated_at = now;
+        Ok(())
+    }
+
+    pub fn update_description(&mut self, description: impl Into<String>, now: DateTime<Utc>) {
+        self.description = description.into();
+        self.updated_at = now;
+    }
+
+    pub fn update_expected_result(
+        &mut self,
+        expected_result: impl Into<String>,
+        now: DateTime<Utc>,
+    ) {
+        self.expected_result = expected_result.into();
+        self.updated_at = now;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::Utc;
+
+    fn now() -> DateTime<Utc> {
+        Utc::now()
+    }
+
+    #[test]
+    fn feature_rejects_empty_title() {
+        let result = Feature::new(FeatureId::new(), ProjectId::new(), "FUN-001", "", now());
+        assert_eq!(result.unwrap_err(), DomainError::EmptyTitle);
+    }
+
+    #[test]
+    fn feature_rejects_empty_code() {
+        let result = Feature::new(
+            FeatureId::new(),
+            ProjectId::new(),
+            "",
+            "Registro de técnicos",
+            now(),
+        );
+        assert_eq!(result.unwrap_err(), DomainError::EmptyCode);
+    }
+
+    #[test]
+    fn feature_rejects_whitespace_only_code() {
+        let result = Feature::new(
+            FeatureId::new(),
+            ProjectId::new(),
+            "  ",
+            "Registro de técnicos",
+            now(),
+        );
+        assert_eq!(result.unwrap_err(), DomainError::EmptyCode);
+    }
+
+    #[test]
+    fn feature_creation_succeeds_with_valid_data() {
+        let id = FeatureId::new();
+        let project_id = ProjectId::new();
+        let feature = Feature::new(
+            id.clone(),
+            project_id.clone(),
+            "FUN-001",
+            "Registro de técnicos",
+            now(),
+        )
+        .unwrap();
+        assert_eq!(feature.code(), "FUN-001");
+        assert_eq!(feature.title(), "Registro de técnicos");
+        assert_eq!(feature.id(), &id);
+        assert_eq!(feature.project_id(), &project_id);
+        assert!(feature.actor_id().is_none());
+        assert_eq!(feature.status(), &ValidationStatus::Draft);
+    }
+
+    #[test]
+    fn feature_update_title_rejects_empty() {
+        let mut feature = Feature::new(
+            FeatureId::new(),
+            ProjectId::new(),
+            "FUN-001",
+            "Título original",
+            now(),
+        )
+        .unwrap();
+        let result = feature.update_title("", now());
+        assert_eq!(result.unwrap_err(), DomainError::EmptyTitle);
+        assert_eq!(feature.title(), "Título original");
+    }
+
+    #[test]
+    fn feature_assign_actor_sets_actor_id() {
+        let mut feature = Feature::new(
+            FeatureId::new(),
+            ProjectId::new(),
+            "FUN-001",
+            "Registro",
+            now(),
+        )
+        .unwrap();
+        let actor_id = ActorId::new();
+        feature.assign_actor(actor_id.clone(), now());
+        assert_eq!(feature.actor_id(), Some(&actor_id));
+    }
+
+    #[test]
+    fn feature_unassign_actor_clears_actor_id() {
+        let actor_id = ActorId::new();
+        let mut feature = Feature::new(
+            FeatureId::new(),
+            ProjectId::new(),
+            "FUN-001",
+            "Registro",
+            now(),
+        )
+        .unwrap();
+        feature.assign_actor(actor_id, now());
+        feature.unassign_actor(now());
+        assert!(feature.actor_id().is_none());
+    }
+}
