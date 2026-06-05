@@ -1,6 +1,7 @@
 pub mod bdd_markdown_generator;
 pub mod export_data;
 pub mod feature_file_generator;
+pub mod formal_z_generator;
 pub mod json_backup_generator;
 pub mod readme_generator;
 pub mod requirements_generator;

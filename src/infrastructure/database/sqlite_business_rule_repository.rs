@@ -120,6 +120,15 @@ impl BusinessRuleRepository for SqliteBusinessRuleRepository {
         }
         Ok(())
     }
+
+    fn set_formal(&self, id: &BusinessRuleId, formal: bool) -> Result<()> {
+        let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
+        conn.execute(
+            "UPDATE business_rules SET formal_required=?1 WHERE id=?2",
+            params![formal as i64, id.to_string()],
+        )?;
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -225,5 +234,35 @@ mod tests {
         repo.create(&rule).unwrap();
         let found = repo.list_by_feature(&feature_id).unwrap();
         assert!(found[0].is_formal_required());
+    }
+
+    #[test]
+    fn can_toggle_formal_flag() {
+        let (conn, feature_id) = setup();
+        let repo = SqliteBusinessRuleRepository::new(conn);
+        let rule = BusinessRule::new(
+            BusinessRuleId::new(),
+            feature_id.clone(),
+            "R-2",
+            "Título",
+            "Descripción",
+            Utc::now(),
+        )
+        .unwrap();
+        repo.create(&rule).unwrap();
+
+        // Initially false
+        let found = repo.list_by_feature(&feature_id).unwrap();
+        assert!(!found[0].is_formal_required());
+
+        // Set to true
+        repo.set_formal(rule.id(), true).unwrap();
+        let found = repo.list_by_feature(&feature_id).unwrap();
+        assert!(found[0].is_formal_required());
+
+        // Set back to false
+        repo.set_formal(rule.id(), false).unwrap();
+        let found = repo.list_by_feature(&feature_id).unwrap();
+        assert!(!found[0].is_formal_required());
     }
 }

@@ -73,6 +73,9 @@ pub fn tdd_plan_screen<'a>(
             .on_press(Message::GoToScenarioReview(project_id.clone()))
             .padding([6, 14]),
         iced::widget::Space::new().width(Length::Fill),
+        button(text("→ Especificación Formal Z").size(13))
+            .on_press(Message::GoToFormalSpec(project_id.clone()))
+            .padding([6, 14]),
     ]
     .align_y(iced::Alignment::Center);
 

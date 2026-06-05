@@ -10,4 +10,5 @@ pub enum Screen {
     Rules(ProjectId, FeatureId),
     ScenarioReview(ProjectId),
     TddPlan(ProjectId),
+    FormalSpec(ProjectId),
 }

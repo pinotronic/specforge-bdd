@@ -4,6 +4,7 @@ pub mod enums;
 pub mod errors;
 pub mod example;
 pub mod feature;
+pub mod formal_schema;
 pub mod ids;
 pub mod project;
 pub mod scenario;

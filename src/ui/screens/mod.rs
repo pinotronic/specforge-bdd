@@ -1,5 +1,6 @@
 pub mod actors;
 pub mod features;
+pub mod formal_spec;
 pub mod home;
 pub mod project_detail;
 pub mod project_form;

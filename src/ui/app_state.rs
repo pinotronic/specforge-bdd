@@ -7,12 +7,14 @@ use specforge_bdd::{
     domain::{
         actor::Actor,
         business_rule::BusinessRule,
-        enums::{ActorKind, SpecificationLevel},
+        enums::{ActorKind, SchemaKind, SpecificationLevel},
         feature::Feature,
-        ids::{ActorId, BusinessRuleId, FeatureId, ProjectId},
+        formal_schema::FormalSchema,
+        ids::{ActorId, BusinessRuleId, FeatureId, FormalSchemaId, ProjectId},
         project::{Project, ProjectSummary},
     },
     generation::{
+        formal_z_generator::{FormalZGenerator, FormalZRuleInput},
         tdd_from_rules_generator::{TddFromRulesGenerator, TddRuleInput},
         utils::normalize_filename,
     },
@@ -20,12 +22,14 @@ use specforge_bdd::{
         connection, migrations, sqlite_actor_repository::SqliteActorRepository,
         sqlite_business_rule_repository::SqliteBusinessRuleRepository,
         sqlite_feature_repository::SqliteFeatureRepository,
+        sqlite_formal_schema_repository::SqliteFormalSchemaRepository,
         sqlite_project_repository::SqliteProjectRepository,
     },
     interview::flow_engine::{FlowEngine, ProjectFlowState},
     ports::{
         actor_repository::ActorRepository, business_rule_repository::BusinessRuleRepository,
-        feature_repository::FeatureRepository, project_repository::ProjectRepository,
+        feature_repository::FeatureRepository, formal_schema_repository::FormalSchemaRepository,
+        project_repository::ProjectRepository,
     },
 };
 use tracing::error;
@@ -38,9 +42,15 @@ use crate::ui::{
     message::Message,
     navigation::Screen,
     screens::{
-        actors::actors_screen, features::features_screen, home::home_screen,
-        project_detail::project_detail_screen, project_form::project_form_screen,
-        rules::rules_screen, scenarios::scenario_review_screen, tdd_plan::tdd_plan_screen,
+        actors::actors_screen,
+        features::features_screen,
+        formal_spec::{FormalRuleOption, formal_spec_screen},
+        home::home_screen,
+        project_detail::project_detail_screen,
+        project_form::project_form_screen,
+        rules::rules_screen,
+        scenarios::scenario_review_screen,
+        tdd_plan::tdd_plan_screen,
     },
 };
 
@@ -92,11 +102,28 @@ pub struct AppState {
     pub tdd_preview: Option<String>,
     pub tdd_export_result: Option<String>,
 
+    // formal Z state
+    pub formal_options: Vec<FormalRuleOption>,
+    pub formal_schemas: Vec<(BusinessRuleId, String, Vec<FormalSchema>)>,
+    pub selected_formal_option: Option<FormalRuleOption>,
+    pub schema_code: String,
+    pub schema_name: String,
+    pub schema_kind: SchemaKind,
+    pub schema_state: String,
+    pub schema_invariants: String,
+    pub schema_preconditions: String,
+    pub schema_postconditions: String,
+    pub schema_transitions: String,
+    pub schema_error: Option<String>,
+    pub formal_preview: Option<String>,
+    pub formal_export_result: Option<String>,
+
     // repositories (share a single connection)
     repository: SqliteProjectRepository,
     actor_repo: SqliteActorRepository,
     feature_repo: SqliteFeatureRepository,
     rule_repo: SqliteBusinessRuleRepository,
+    schema_repo: SqliteFormalSchemaRepository,
 }
 
 impl Default for AppState {
@@ -110,6 +137,7 @@ impl Default for AppState {
         let actor_repo = SqliteActorRepository::new(conn.clone());
         let feature_repo = SqliteFeatureRepository::new(conn.clone());
         let rule_repo = SqliteBusinessRuleRepository::new(conn.clone());
+        let schema_repo = SqliteFormalSchemaRepository::new(conn.clone());
         let projects = repository.list_recent(50).unwrap_or_default();
 
         Self {
@@ -141,10 +169,25 @@ impl Default for AppState {
             export_result: None,
             tdd_preview: None,
             tdd_export_result: None,
+            formal_options: Vec::new(),
+            formal_schemas: Vec::new(),
+            selected_formal_option: None,
+            schema_code: String::new(),
+            schema_name: String::new(),
+            schema_kind: SchemaKind::State,
+            schema_state: String::new(),
+            schema_invariants: String::new(),
+            schema_preconditions: String::new(),
+            schema_postconditions: String::new(),
+            schema_transitions: String::new(),
+            schema_error: None,
+            formal_preview: None,
+            formal_export_result: None,
             repository,
             actor_repo,
             feature_repo,
             rule_repo,
+            schema_repo,
         }
     }
 }
@@ -426,6 +469,21 @@ impl AppState {
                     .list_by_feature(&feature_id)
                     .unwrap_or_default();
             }
+            Message::ToggleRuleFormal(rule_id, feature_id, _project_id) => {
+                let current = self
+                    .rules
+                    .iter()
+                    .find(|r| r.id() == &rule_id)
+                    .map(|r| r.is_formal_required())
+                    .unwrap_or(false);
+                if let Err(e) = self.rule_repo.set_formal(&rule_id, !current) {
+                    error!("Error toggling formal: {e}");
+                }
+                self.rules = self
+                    .rule_repo
+                    .list_by_feature(&feature_id)
+                    .unwrap_or_default();
+            }
 
             // ── scenarios ─────────────────────────────────────────────────
             Message::GenerateFeatureFile(project_id) => {
@@ -474,6 +532,112 @@ impl AppState {
                         }
                         Err(e) => {
                             self.tdd_export_result = Some(format!("Error al exportar: {e}"));
+                        }
+                    }
+                }
+            }
+
+            // ── formal Z ──────────────────────────────────────────────────
+            Message::GoToFormalSpec(id) => {
+                self.load_formal_data(&id);
+                self.reset_schema_form();
+                self.formal_preview = None;
+                self.formal_export_result = None;
+                self.screen = Screen::FormalSpec(id);
+            }
+            Message::SelectFormalRule(opt) => {
+                self.selected_formal_option = Some(opt);
+                self.schema_error = None;
+            }
+            Message::SchemaCodeChanged(s) => {
+                self.schema_code = s;
+                self.schema_error = None;
+            }
+            Message::SchemaNameChanged(s) => {
+                self.schema_name = s;
+                self.schema_error = None;
+            }
+            Message::SchemaKindChanged(k) => {
+                self.schema_kind = k;
+            }
+            Message::SchemaStateChanged(s) => {
+                self.schema_state = s;
+            }
+            Message::SchemaInvariantsChanged(s) => {
+                self.schema_invariants = s;
+            }
+            Message::SchemaPreconditionsChanged(s) => {
+                self.schema_preconditions = s;
+            }
+            Message::SchemaPostconditionsChanged(s) => {
+                self.schema_postconditions = s;
+            }
+            Message::SchemaTransitionsChanged(s) => {
+                self.schema_transitions = s;
+            }
+            Message::CreateFormalSchema => {
+                if let Some(opt) = self.selected_formal_option.clone() {
+                    let now = Utc::now();
+                    match FormalSchema::new(
+                        FormalSchemaId::new(),
+                        opt.id.clone(),
+                        &self.schema_code,
+                        &self.schema_name,
+                        self.schema_kind.clone(),
+                        now,
+                    ) {
+                        Ok(mut schema) => {
+                            schema.set_state_definition(&self.schema_state, now);
+                            schema.set_invariants(&self.schema_invariants, now);
+                            schema.set_preconditions(&self.schema_preconditions, now);
+                            schema.set_postconditions(&self.schema_postconditions, now);
+                            schema.set_transitions(&self.schema_transitions, now);
+                            match self.schema_repo.create(&schema) {
+                                Ok(()) => {
+                                    self.reset_schema_form();
+                                    self.save_status = SaveStatus::Saved;
+                                    if let Screen::FormalSpec(pid) = self.screen.clone() {
+                                        self.load_formal_data(&pid);
+                                    }
+                                }
+                                Err(e) => {
+                                    self.schema_error = Some(format!("Error al guardar: {e}"));
+                                }
+                            }
+                        }
+                        Err(e) => {
+                            self.schema_error = Some(e.to_string());
+                        }
+                    }
+                } else {
+                    self.schema_error = Some("Selecciona una regla formal primero.".to_owned());
+                }
+            }
+            Message::DeleteFormalSchema(schema_id, rule_id, project_id) => {
+                if let Err(e) = self.schema_repo.delete(&schema_id) {
+                    error!("Error deleting schema: {e}");
+                }
+                self.load_formal_data(&project_id);
+                let _ = rule_id;
+            }
+            Message::GenerateFormalZ(project_id) => {
+                self.formal_preview = Some(self.build_formal_z_preview(&project_id));
+            }
+            Message::ExportFormalZ => {
+                if let Some(preview) = &self.formal_preview {
+                    let name = self
+                        .current_project
+                        .as_ref()
+                        .map(|p| normalize_filename(p.name()))
+                        .unwrap_or_else(|| "proyecto".to_owned());
+                    let path = resolve_export_path(&format!("{name}_ESPECIFICACION_FORMAL_Z.md"));
+                    match std::fs::write(&path, preview) {
+                        Ok(()) => {
+                            self.formal_export_result =
+                                Some(format!("Exportado en {}", path.display()));
+                        }
+                        Err(e) => {
+                            self.formal_export_result = Some(format!("Error al exportar: {e}"));
                         }
                     }
                 }
@@ -542,6 +706,23 @@ impl AppState {
                 project_id,
                 self.tdd_preview.as_deref(),
                 self.tdd_export_result.as_deref(),
+            ),
+            Screen::FormalSpec(project_id) => formal_spec_screen(
+                project_id,
+                &self.formal_options,
+                self.selected_formal_option.as_ref(),
+                &self.formal_schemas,
+                &self.schema_code,
+                &self.schema_name,
+                &self.schema_kind,
+                &self.schema_state,
+                &self.schema_invariants,
+                &self.schema_preconditions,
+                &self.schema_postconditions,
+                &self.schema_transitions,
+                self.schema_error.as_deref(),
+                self.formal_preview.as_deref(),
+                self.formal_export_result.as_deref(),
             ),
         };
 
@@ -652,6 +833,95 @@ impl AppState {
             out.push('\n');
         }
         out
+    }
+
+    fn load_formal_data(&mut self, project_id: &ProjectId) {
+        let features = self
+            .feature_repo
+            .list_by_project(project_id)
+            .unwrap_or_default();
+        let mut options: Vec<FormalRuleOption> = Vec::new();
+        let mut schemas_map: Vec<(BusinessRuleId, String, Vec<FormalSchema>)> = Vec::new();
+
+        for feature in &features {
+            let rules = self
+                .rule_repo
+                .list_by_feature(feature.id())
+                .unwrap_or_default();
+            for rule in rules {
+                if rule.is_formal_required() {
+                    let label = format!("{}: {}", rule.code(), rule.title());
+                    options.push(FormalRuleOption {
+                        id: rule.id().clone(),
+                        label: label.clone(),
+                    });
+                    let rule_schemas = self.schema_repo.list_by_rule(rule.id()).unwrap_or_default();
+                    schemas_map.push((rule.id().clone(), label, rule_schemas));
+                }
+            }
+        }
+
+        self.formal_options = options;
+        self.formal_schemas = schemas_map;
+    }
+
+    fn reset_schema_form(&mut self) {
+        self.selected_formal_option = None;
+        self.schema_code.clear();
+        self.schema_name.clear();
+        self.schema_kind = SchemaKind::State;
+        self.schema_state.clear();
+        self.schema_invariants.clear();
+        self.schema_preconditions.clear();
+        self.schema_postconditions.clear();
+        self.schema_transitions.clear();
+        self.schema_error = None;
+    }
+
+    fn build_formal_z_preview(&self, project_id: &ProjectId) -> String {
+        let features = self
+            .feature_repo
+            .list_by_project(project_id)
+            .unwrap_or_default();
+        let mut inputs_data: Vec<(String, String, String, String, Vec<FormalSchema>)> = Vec::new();
+
+        for feature in &features {
+            let rules = self
+                .rule_repo
+                .list_by_feature(feature.id())
+                .unwrap_or_default();
+            for rule in &rules {
+                if rule.is_formal_required() {
+                    let schemas = self.schema_repo.list_by_rule(rule.id()).unwrap_or_default();
+                    inputs_data.push((
+                        feature.code().to_owned(),
+                        feature.title().to_owned(),
+                        rule.code().to_owned(),
+                        rule.title().to_owned(),
+                        schemas,
+                    ));
+                }
+            }
+        }
+
+        let inputs: Vec<FormalZRuleInput<'_>> = inputs_data
+            .iter()
+            .map(|(fc, ft, rc, rt, schemas)| FormalZRuleInput {
+                feature_code: fc,
+                feature_title: ft,
+                rule_code: rc,
+                rule_title: rt,
+                schemas,
+            })
+            .collect();
+
+        let (name, version) = self
+            .current_project
+            .as_ref()
+            .map(|p| (p.name().to_owned(), p.version()))
+            .unwrap_or_else(|| ("Proyecto".to_owned(), 1));
+
+        FormalZGenerator::generate(&name, version, Utc::now(), &inputs)
     }
 }
 

@@ -1,7 +1,9 @@
 use specforge_bdd::domain::{
-    enums::{ActorKind, SpecificationLevel},
-    ids::{ActorId, BusinessRuleId, FeatureId, ProjectId},
+    enums::{ActorKind, SchemaKind, SpecificationLevel},
+    ids::{ActorId, BusinessRuleId, FeatureId, FormalSchemaId, ProjectId},
 };
+
+use crate::ui::screens::formal_spec::FormalRuleOption;
 
 #[derive(Debug, Clone)]
 pub enum Message {
@@ -25,6 +27,7 @@ pub enum Message {
     GoToRules(ProjectId, FeatureId),
     GoToScenarioReview(ProjectId),
     GoToTddPlan(ProjectId),
+    GoToFormalSpec(ProjectId),
 
     // ── project info ─────────────────────────────────────────────────────
     ProjectObjectiveChanged(String),
@@ -49,6 +52,7 @@ pub enum Message {
     RuleDescChanged(String),
     CreateRule(FeatureId, ProjectId),
     DeleteRule(BusinessRuleId, FeatureId, ProjectId),
+    ToggleRuleFormal(BusinessRuleId, FeatureId, ProjectId),
 
     // ── scenarios ─────────────────────────────────────────────────────────
     GenerateFeatureFile(ProjectId),
@@ -57,4 +61,19 @@ pub enum Message {
     // ── tdd plan ──────────────────────────────────────────────────────────
     GenerateTddPlan(ProjectId),
     ExportTddPlan,
+
+    // ── formal Z ──────────────────────────────────────────────────────────
+    SelectFormalRule(FormalRuleOption),
+    SchemaCodeChanged(String),
+    SchemaNameChanged(String),
+    SchemaKindChanged(SchemaKind),
+    SchemaStateChanged(String),
+    SchemaInvariantsChanged(String),
+    SchemaPreconditionsChanged(String),
+    SchemaPostconditionsChanged(String),
+    SchemaTransitionsChanged(String),
+    CreateFormalSchema,
+    DeleteFormalSchema(FormalSchemaId, BusinessRuleId, ProjectId),
+    GenerateFormalZ(ProjectId),
+    ExportFormalZ,
 }

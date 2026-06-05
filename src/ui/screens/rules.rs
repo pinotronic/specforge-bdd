@@ -37,6 +37,12 @@ pub fn rules_screen<'a>(
         let rows: Vec<Element<'a, Message>> = rules
             .iter()
             .map(|r| {
+                let formal_label = if r.is_formal_required() { "Z ✓" } else { "Z" };
+                let formal_color = if r.is_formal_required() {
+                    iced::Color::from_rgb(0.15, 0.55, 0.85)
+                } else {
+                    iced::Color::from_rgb(0.6, 0.6, 0.65)
+                };
                 row![
                     column![
                         text(format!("{}: {}", r.code(), r.title())).size(14),
@@ -46,6 +52,13 @@ pub fn rules_screen<'a>(
                     ]
                     .spacing(2)
                     .width(Length::Fill),
+                    button(text(formal_label).size(11).color(formal_color))
+                        .on_press(Message::ToggleRuleFormal(
+                            r.id().clone(),
+                            feature_id.clone(),
+                            project_id.clone(),
+                        ))
+                        .padding([3, 8]),
                     button(text("✕").size(12))
                         .on_press(Message::DeleteRule(
                             r.id().clone(),

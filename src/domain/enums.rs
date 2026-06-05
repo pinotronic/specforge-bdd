@@ -167,6 +167,22 @@ impl fmt::Display for WarningSeverity {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum SchemaKind {
+    #[default]
+    State,
+    Operation,
+}
+
+impl fmt::Display for SchemaKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::State => write!(f, "Estado"),
+            Self::Operation => write!(f, "Operación"),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -201,5 +217,10 @@ mod tests {
             ActorKind::AutomatedProcess.to_string(),
             "Proceso automático"
         );
+    }
+
+    #[test]
+    fn schema_kind_default_is_state() {
+        assert_eq!(SchemaKind::default(), SchemaKind::State);
     }
 }
