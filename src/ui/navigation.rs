@@ -9,4 +9,5 @@ pub enum Screen {
     Features(ProjectId),
     Rules(ProjectId, FeatureId),
     ScenarioReview(ProjectId),
+    TddPlan(ProjectId),
 }

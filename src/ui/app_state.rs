@@ -12,7 +12,10 @@ use specforge_bdd::{
         ids::{ActorId, BusinessRuleId, FeatureId, ProjectId},
         project::{Project, ProjectSummary},
     },
-    generation::utils::normalize_filename,
+    generation::{
+        tdd_from_rules_generator::{TddFromRulesGenerator, TddRuleInput},
+        utils::normalize_filename,
+    },
     infrastructure::database::{
         connection, migrations, sqlite_actor_repository::SqliteActorRepository,
         sqlite_business_rule_repository::SqliteBusinessRuleRepository,
@@ -37,7 +40,7 @@ use crate::ui::{
     screens::{
         actors::actors_screen, features::features_screen, home::home_screen,
         project_detail::project_detail_screen, project_form::project_form_screen,
-        rules::rules_screen, scenarios::scenario_review_screen,
+        rules::rules_screen, scenarios::scenario_review_screen, tdd_plan::tdd_plan_screen,
     },
 };
 
@@ -84,6 +87,10 @@ pub struct AppState {
     // scenario preview & export
     pub feature_preview: Option<String>,
     pub export_result: Option<String>,
+
+    // tdd plan preview & export
+    pub tdd_preview: Option<String>,
+    pub tdd_export_result: Option<String>,
 
     // repositories (share a single connection)
     repository: SqliteProjectRepository,
@@ -132,6 +139,8 @@ impl Default for AppState {
             rule_error: None,
             feature_preview: None,
             export_result: None,
+            tdd_preview: None,
+            tdd_export_result: None,
             repository,
             actor_repo,
             feature_repo,
@@ -429,13 +438,42 @@ impl AppState {
                         .as_ref()
                         .map(|p| normalize_filename(p.name()))
                         .unwrap_or_else(|| "proyecto".to_owned());
-                    let path = resolve_export_path(&name);
+                    let path = resolve_export_path(&format!("{name}.feature"));
                     match std::fs::write(&path, preview) {
                         Ok(()) => {
                             self.export_result = Some(format!("Exportado en {}", path.display()));
                         }
                         Err(e) => {
                             self.export_result = Some(format!("Error al exportar: {e}"));
+                        }
+                    }
+                }
+            }
+
+            // ── tdd plan ──────────────────────────────────────────────────
+            Message::GoToTddPlan(id) => {
+                self.tdd_preview = None;
+                self.tdd_export_result = None;
+                self.screen = Screen::TddPlan(id);
+            }
+            Message::GenerateTddPlan(project_id) => {
+                self.tdd_preview = Some(self.build_tdd_preview(&project_id));
+            }
+            Message::ExportTddPlan => {
+                if let Some(preview) = &self.tdd_preview {
+                    let name = self
+                        .current_project
+                        .as_ref()
+                        .map(|p| normalize_filename(p.name()))
+                        .unwrap_or_else(|| "proyecto".to_owned());
+                    let path = resolve_export_path(&format!("{name}_PLAN_TDD.md"));
+                    match std::fs::write(&path, preview) {
+                        Ok(()) => {
+                            self.tdd_export_result =
+                                Some(format!("Exportado en {}", path.display()));
+                        }
+                        Err(e) => {
+                            self.tdd_export_result = Some(format!("Error al exportar: {e}"));
                         }
                     }
                 }
@@ -500,6 +538,11 @@ impl AppState {
                     next_action,
                 )
             }
+            Screen::TddPlan(project_id) => tdd_plan_screen(
+                project_id,
+                self.tdd_preview.as_deref(),
+                self.tdd_export_result.as_deref(),
+            ),
         };
 
         let body = iced::widget::row![side, main].height(iced::Length::Fill);
@@ -545,6 +588,35 @@ impl AppState {
             rule_count: self.rules.len(),
             scenario_count: if self.feature_preview.is_some() { 1 } else { 0 },
         }
+    }
+
+    fn build_tdd_preview(&self, project_id: &ProjectId) -> String {
+        let features = self
+            .feature_repo
+            .list_by_project(project_id)
+            .unwrap_or_default();
+        let pairs: Vec<(Feature, Vec<BusinessRule>)> = features
+            .into_iter()
+            .map(|feature| {
+                let rules = self
+                    .rule_repo
+                    .list_by_feature(feature.id())
+                    .unwrap_or_default();
+                (feature, rules)
+            })
+            .collect();
+        let inputs: Vec<TddRuleInput<'_>> = pairs
+            .iter()
+            .map(|(feature, rules)| TddRuleInput { feature, rules })
+            .collect();
+
+        let (name, version) = self
+            .current_project
+            .as_ref()
+            .map(|p| (p.name().to_owned(), p.version()))
+            .unwrap_or_else(|| ("Proyecto".to_owned(), 1));
+
+        TddFromRulesGenerator::generate(&name, version, Utc::now(), &inputs)
     }
 
     fn build_gherkin_preview(&self, project_id: &ProjectId) -> String {
@@ -593,12 +665,12 @@ fn resolve_db_path() -> std::path::PathBuf {
     }
 }
 
-fn resolve_export_path(project_name: &str) -> std::path::PathBuf {
+fn resolve_export_path(filename: &str) -> std::path::PathBuf {
     if let Some(dirs) = ProjectDirs::from("com", "SpecForge", "SpecForgeBDD") {
         let export_dir = dirs.data_local_dir().join("exports");
         std::fs::create_dir_all(&export_dir).ok();
-        export_dir.join(format!("{project_name}.feature"))
+        export_dir.join(filename)
     } else {
-        std::path::PathBuf::from(format!("{project_name}.feature"))
+        std::path::PathBuf::from(filename)
     }
 }

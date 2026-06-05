@@ -71,6 +71,9 @@ pub fn scenario_review_screen<'a>(
             .on_press(Message::GoToFeatures(project_id.clone()))
             .padding([6, 14]),
         iced::widget::Space::new().width(Length::Fill),
+        button(text("→ Plan TDD").size(13))
+            .on_press(Message::GoToTddPlan(project_id.clone()))
+            .padding([6, 14]),
     ]
     .align_y(iced::Alignment::Center);
 

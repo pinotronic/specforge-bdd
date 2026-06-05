@@ -24,6 +24,7 @@ pub enum Message {
     GoToFeatures(ProjectId),
     GoToRules(ProjectId, FeatureId),
     GoToScenarioReview(ProjectId),
+    GoToTddPlan(ProjectId),
 
     // ── project info ─────────────────────────────────────────────────────
     ProjectObjectiveChanged(String),
@@ -52,4 +53,8 @@ pub enum Message {
     // ── scenarios ─────────────────────────────────────────────────────────
     GenerateFeatureFile(ProjectId),
     ExportFeatureFile,
+
+    // ── tdd plan ──────────────────────────────────────────────────────────
+    GenerateTddPlan(ProjectId),
+    ExportTddPlan,
 }
