@@ -127,6 +127,38 @@ impl Project {
     }
 }
 
+/// Data transfer struct used by infrastructure to reconstruct a Project from the database.
+/// Only accessible within the crate; external consumers must use `Project::new`.
+pub(crate) struct ProjectRow {
+    pub(crate) id: ProjectId,
+    pub(crate) name: String,
+    pub(crate) description: String,
+    pub(crate) objective: String,
+    pub(crate) scope: String,
+    pub(crate) exclusions: String,
+    pub(crate) specification_level: SpecificationLevel,
+    pub(crate) version: u32,
+    pub(crate) created_at: DateTime<Utc>,
+    pub(crate) updated_at: DateTime<Utc>,
+}
+
+impl Project {
+    pub(crate) fn from_db(row: ProjectRow) -> Self {
+        Self {
+            id: row.id,
+            name: row.name,
+            description: row.description,
+            objective: row.objective,
+            scope: row.scope,
+            exclusions: row.exclusions,
+            specification_level: row.specification_level,
+            version: row.version,
+            created_at: row.created_at,
+            updated_at: row.updated_at,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct ProjectSummary {
     pub id: ProjectId,
