@@ -1,8 +1,12 @@
-use specforge_bdd::domain::ids::ProjectId;
+use specforge_bdd::domain::ids::{FeatureId, ProjectId};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Screen {
     Home,
     NewProject,
-    ProjectDetail(ProjectId),
+    ProjectInfo(ProjectId),
+    Actors(ProjectId),
+    Features(ProjectId),
+    Rules(ProjectId, FeatureId),
+    ScenarioReview(ProjectId),
 }

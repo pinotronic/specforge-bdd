@@ -5,14 +5,25 @@ use directories::ProjectDirs;
 use iced::{Element, Task};
 use specforge_bdd::{
     domain::{
-        enums::SpecificationLevel,
-        ids::ProjectId,
+        actor::Actor,
+        business_rule::BusinessRule,
+        enums::{ActorKind, SpecificationLevel},
+        feature::Feature,
+        ids::{ActorId, BusinessRuleId, FeatureId, ProjectId},
         project::{Project, ProjectSummary},
     },
+    generation::utils::normalize_filename,
     infrastructure::database::{
-        connection, migrations, sqlite_project_repository::SqliteProjectRepository,
+        connection, migrations, sqlite_actor_repository::SqliteActorRepository,
+        sqlite_business_rule_repository::SqliteBusinessRuleRepository,
+        sqlite_feature_repository::SqliteFeatureRepository,
+        sqlite_project_repository::SqliteProjectRepository,
     },
-    ports::project_repository::ProjectRepository,
+    interview::flow_engine::{FlowEngine, ProjectFlowState},
+    ports::{
+        actor_repository::ActorRepository, business_rule_repository::BusinessRuleRepository,
+        feature_repository::FeatureRepository, project_repository::ProjectRepository,
+    },
 };
 use tracing::error;
 
@@ -23,18 +34,62 @@ use crate::ui::{
     },
     message::Message,
     navigation::Screen,
-    screens::{home::home_screen, project_form::project_form_screen},
+    screens::{
+        actors::actors_screen, features::features_screen, home::home_screen,
+        project_detail::project_detail_screen, project_form::project_form_screen,
+        rules::rules_screen, scenarios::scenario_review_screen,
+    },
 };
 
 pub struct AppState {
     pub screen: Screen,
-    pub projects: Vec<ProjectSummary>,
     pub save_status: SaveStatus,
+
+    // home
+    pub projects: Vec<ProjectSummary>,
+    pub deleting: Option<ProjectId>,
+
+    // new project form
     pub form_name: String,
     pub form_level: SpecificationLevel,
     pub form_error: Option<String>,
-    pub deleting: Option<ProjectId>,
+
+    // open project
+    pub current_project: Option<Project>,
+
+    // project info draft
+    pub objective_draft: String,
+
+    // actors list + form
+    pub actors: Vec<Actor>,
+    pub actor_name: String,
+    pub actor_kind: ActorKind,
+    pub actor_desc: String,
+    pub actor_error: Option<String>,
+
+    // features list + form
+    pub features: Vec<Feature>,
+    pub feature_code: String,
+    pub feature_title: String,
+    pub feature_error: Option<String>,
+
+    // rules list + form (for current feature)
+    pub current_feature: Option<Feature>,
+    pub rules: Vec<BusinessRule>,
+    pub rule_code: String,
+    pub rule_title: String,
+    pub rule_desc: String,
+    pub rule_error: Option<String>,
+
+    // scenario preview & export
+    pub feature_preview: Option<String>,
+    pub export_result: Option<String>,
+
+    // repositories (share a single connection)
     repository: SqliteProjectRepository,
+    actor_repo: SqliteActorRepository,
+    feature_repo: SqliteFeatureRepository,
+    rule_repo: SqliteBusinessRuleRepository,
 }
 
 impl Default for AppState {
@@ -42,18 +97,45 @@ impl Default for AppState {
         let db_path = resolve_db_path();
         let conn = connection::open_at_path(&db_path).expect("Cannot open database");
         migrations::run(&conn).expect("Cannot run migrations");
-        let repo = SqliteProjectRepository::new(Arc::new(Mutex::new(conn)));
-        let projects = repo.list_recent(50).unwrap_or_default();
+        let conn = Arc::new(Mutex::new(conn));
+
+        let repository = SqliteProjectRepository::new(conn.clone());
+        let actor_repo = SqliteActorRepository::new(conn.clone());
+        let feature_repo = SqliteFeatureRepository::new(conn.clone());
+        let rule_repo = SqliteBusinessRuleRepository::new(conn.clone());
+        let projects = repository.list_recent(50).unwrap_or_default();
 
         Self {
             screen: Screen::Home,
-            projects,
             save_status: SaveStatus::Idle,
+            projects,
+            deleting: None,
             form_name: String::new(),
             form_level: SpecificationLevel::Basic,
             form_error: None,
-            deleting: None,
-            repository: repo,
+            current_project: None,
+            objective_draft: String::new(),
+            actors: Vec::new(),
+            actor_name: String::new(),
+            actor_kind: ActorKind::Person,
+            actor_desc: String::new(),
+            actor_error: None,
+            features: Vec::new(),
+            feature_code: String::new(),
+            feature_title: String::new(),
+            feature_error: None,
+            current_feature: None,
+            rules: Vec::new(),
+            rule_code: String::new(),
+            rule_title: String::new(),
+            rule_desc: String::new(),
+            rule_error: None,
+            feature_preview: None,
+            export_result: None,
+            repository,
+            actor_repo,
+            feature_repo,
+            rule_repo,
         }
     }
 }
@@ -61,9 +143,11 @@ impl Default for AppState {
 impl AppState {
     pub fn update(&mut self, message: Message) -> Task<Message> {
         match message {
+            // ── navigation ────────────────────────────────────────────────
             Message::GoToHome => {
                 self.screen = Screen::Home;
                 self.deleting = None;
+                self.current_project = None;
                 self.reload_projects();
             }
             Message::GoToNewProject => {
@@ -72,9 +156,55 @@ impl AppState {
                 self.form_level = SpecificationLevel::Basic;
                 self.form_error = None;
             }
-            Message::OpenProject(id) => {
-                self.screen = Screen::ProjectDetail(id);
+            Message::OpenProject(id) | Message::GoToProjectInfo(id) => {
+                self.load_project_info(id);
             }
+            Message::GoToActors(id) => {
+                self.actors = self.actor_repo.list_by_project(&id).unwrap_or_default();
+                self.actor_name.clear();
+                self.actor_kind = ActorKind::Person;
+                self.actor_desc.clear();
+                self.actor_error = None;
+                self.screen = Screen::Actors(id);
+            }
+            Message::GoToFeatures(id) => {
+                self.features = self.feature_repo.list_by_project(&id).unwrap_or_default();
+                self.feature_code.clear();
+                self.feature_title.clear();
+                self.feature_error = None;
+                self.screen = Screen::Features(id);
+            }
+            Message::GoToRules(project_id, feature_id) => {
+                if self.current_feature.as_ref().map(|f| f.id()) != Some(&feature_id) {
+                    if self.features.is_empty() {
+                        self.features = self
+                            .feature_repo
+                            .list_by_project(&project_id)
+                            .unwrap_or_default();
+                    }
+                    self.current_feature = self
+                        .features
+                        .iter()
+                        .find(|f| f.id() == &feature_id)
+                        .cloned();
+                }
+                self.rules = self
+                    .rule_repo
+                    .list_by_feature(&feature_id)
+                    .unwrap_or_default();
+                self.rule_code.clear();
+                self.rule_title.clear();
+                self.rule_desc.clear();
+                self.rule_error = None;
+                self.screen = Screen::Rules(project_id, feature_id);
+            }
+            Message::GoToScenarioReview(id) => {
+                self.feature_preview = None;
+                self.export_result = None;
+                self.screen = Screen::ScenarioReview(id);
+            }
+
+            // ── delete project ────────────────────────────────────────────
             Message::RequestDeleteProject(id) => {
                 self.deleting = Some(id);
             }
@@ -88,6 +218,8 @@ impl AppState {
                 self.deleting = None;
                 self.reload_projects();
             }
+
+            // ── new project form ──────────────────────────────────────────
             Message::FormNameChanged(name) => {
                 self.form_name = name;
                 self.form_error = None;
@@ -118,18 +250,205 @@ impl AppState {
                     }
                 }
             }
+
+            // ── project info ──────────────────────────────────────────────
+            Message::ProjectObjectiveChanged(s) => {
+                self.objective_draft = s;
+            }
+            Message::SaveProjectObjective(id) => {
+                if let Some(project) = &mut self.current_project
+                    && project.id() == &id
+                {
+                    project.update_objective(&self.objective_draft, Utc::now());
+                    if let Err(e) = self.repository.update(project) {
+                        error!("Error saving objective: {e}");
+                    } else {
+                        self.save_status = SaveStatus::Saved;
+                    }
+                }
+            }
+
+            // ── actors ────────────────────────────────────────────────────
+            Message::ActorNameChanged(s) => {
+                self.actor_name = s;
+                self.actor_error = None;
+            }
+            Message::ActorKindChanged(k) => {
+                self.actor_kind = k;
+            }
+            Message::ActorDescChanged(s) => {
+                self.actor_desc = s;
+            }
+            Message::CreateActor(project_id) => {
+                let now = Utc::now();
+                match Actor::new(
+                    ActorId::new(),
+                    project_id.clone(),
+                    &self.actor_name,
+                    self.actor_kind.clone(),
+                    now,
+                ) {
+                    Ok(actor) => match self.actor_repo.create(&actor) {
+                        Ok(()) => {
+                            self.actors = self
+                                .actor_repo
+                                .list_by_project(&project_id)
+                                .unwrap_or_default();
+                            self.actor_name.clear();
+                            self.actor_desc.clear();
+                            self.actor_kind = ActorKind::Person;
+                            self.save_status = SaveStatus::Saved;
+                        }
+                        Err(e) => {
+                            self.actor_error = Some(format!("Error al guardar: {e}"));
+                        }
+                    },
+                    Err(e) => {
+                        self.actor_error = Some(e.to_string());
+                    }
+                }
+            }
+            Message::DeleteActor(actor_id, project_id) => {
+                if let Err(e) = self.actor_repo.delete(&actor_id) {
+                    error!("Error deleting actor: {e}");
+                }
+                self.actors = self
+                    .actor_repo
+                    .list_by_project(&project_id)
+                    .unwrap_or_default();
+            }
+
+            // ── features ──────────────────────────────────────────────────
+            Message::FeatureCodeChanged(s) => {
+                self.feature_code = s;
+                self.feature_error = None;
+            }
+            Message::FeatureTitleChanged(s) => {
+                self.feature_title = s;
+                self.feature_error = None;
+            }
+            Message::CreateFeature(project_id) => {
+                let now = Utc::now();
+                match Feature::new(
+                    FeatureId::new(),
+                    project_id.clone(),
+                    &self.feature_code,
+                    &self.feature_title,
+                    now,
+                ) {
+                    Ok(feature) => match self.feature_repo.create(&feature) {
+                        Ok(()) => {
+                            self.features = self
+                                .feature_repo
+                                .list_by_project(&project_id)
+                                .unwrap_or_default();
+                            self.feature_code.clear();
+                            self.feature_title.clear();
+                            self.save_status = SaveStatus::Saved;
+                        }
+                        Err(e) => {
+                            self.feature_error = Some(format!("Error al guardar: {e}"));
+                        }
+                    },
+                    Err(e) => {
+                        self.feature_error = Some(e.to_string());
+                    }
+                }
+            }
+            Message::DeleteFeature(feature_id, project_id) => {
+                if let Err(e) = self.feature_repo.delete(&feature_id) {
+                    error!("Error deleting feature: {e}");
+                }
+                self.features = self
+                    .feature_repo
+                    .list_by_project(&project_id)
+                    .unwrap_or_default();
+            }
+
+            // ── rules ─────────────────────────────────────────────────────
+            Message::RuleCodeChanged(s) => {
+                self.rule_code = s;
+                self.rule_error = None;
+            }
+            Message::RuleTitleChanged(s) => {
+                self.rule_title = s;
+                self.rule_error = None;
+            }
+            Message::RuleDescChanged(s) => {
+                self.rule_desc = s;
+                self.rule_error = None;
+            }
+            Message::CreateRule(feature_id, _project_id) => {
+                let now = Utc::now();
+                match BusinessRule::new(
+                    BusinessRuleId::new(),
+                    feature_id.clone(),
+                    &self.rule_code,
+                    &self.rule_title,
+                    &self.rule_desc,
+                    now,
+                ) {
+                    Ok(rule) => match self.rule_repo.create(&rule) {
+                        Ok(()) => {
+                            self.rules = self
+                                .rule_repo
+                                .list_by_feature(&feature_id)
+                                .unwrap_or_default();
+                            self.rule_code.clear();
+                            self.rule_title.clear();
+                            self.rule_desc.clear();
+                            self.save_status = SaveStatus::Saved;
+                        }
+                        Err(e) => {
+                            self.rule_error = Some(format!("Error al guardar: {e}"));
+                        }
+                    },
+                    Err(e) => {
+                        self.rule_error = Some(e.to_string());
+                    }
+                }
+            }
+            Message::DeleteRule(rule_id, feature_id, _project_id) => {
+                if let Err(e) = self.rule_repo.delete(&rule_id) {
+                    error!("Error deleting rule: {e}");
+                }
+                self.rules = self
+                    .rule_repo
+                    .list_by_feature(&feature_id)
+                    .unwrap_or_default();
+            }
+
+            // ── scenarios ─────────────────────────────────────────────────
+            Message::GenerateFeatureFile(project_id) => {
+                self.feature_preview = Some(self.build_gherkin_preview(&project_id));
+            }
+            Message::ExportFeatureFile => {
+                if let Some(preview) = &self.feature_preview {
+                    let name = self
+                        .current_project
+                        .as_ref()
+                        .map(|p| normalize_filename(p.name()))
+                        .unwrap_or_else(|| "proyecto".to_owned());
+                    let path = resolve_export_path(&name);
+                    match std::fs::write(&path, preview) {
+                        Ok(()) => {
+                            self.export_result = Some(format!("Exportado en {}", path.display()));
+                        }
+                        Err(e) => {
+                            self.export_result = Some(format!("Error al exportar: {e}"));
+                        }
+                    }
+                }
+            }
         }
         Task::none()
     }
 
     pub fn view(&self) -> Element<'_, Message> {
-        let current_project_name: Option<&str> = match &self.screen {
-            Screen::ProjectDetail(_) => None,
-            _ => None,
-        };
-
-        let top = topbar(current_project_name, &self.save_status);
+        let project_name = self.current_project.as_ref().map(|p| p.name());
+        let top = topbar(project_name, &self.save_status);
         let side = sidebar(&self.screen);
+
         let main: Element<'_, Message> = match &self.screen {
             Screen::Home => home_screen(&self.projects, self.deleting.as_ref()),
             Screen::NewProject => project_form_screen(
@@ -137,15 +456,130 @@ impl AppState {
                 &self.form_level,
                 self.form_error.as_deref(),
             ),
-            Screen::ProjectDetail(_) => home_screen(&self.projects, self.deleting.as_ref()),
+            Screen::ProjectInfo(_) => {
+                let flow_state = self.current_flow_state();
+                let next_action = FlowEngine::progress(&flow_state).next_action;
+                if let Some(project) = &self.current_project {
+                    project_detail_screen(project, &self.objective_draft, next_action)
+                } else {
+                    home_screen(&self.projects, self.deleting.as_ref())
+                }
+            }
+            Screen::Actors(project_id) => actors_screen(
+                project_id,
+                &self.actors,
+                &self.actor_name,
+                &self.actor_kind,
+                &self.actor_desc,
+                self.actor_error.as_deref(),
+            ),
+            Screen::Features(project_id) => features_screen(
+                project_id,
+                &self.features,
+                &self.feature_code,
+                &self.feature_title,
+                self.feature_error.as_deref(),
+            ),
+            Screen::Rules(project_id, feature_id) => rules_screen(
+                project_id,
+                feature_id,
+                self.current_feature.as_ref(),
+                &self.rules,
+                &self.rule_code,
+                &self.rule_title,
+                &self.rule_desc,
+                self.rule_error.as_deref(),
+            ),
+            Screen::ScenarioReview(project_id) => {
+                let flow_state = self.current_flow_state();
+                let next_action = FlowEngine::progress(&flow_state).next_action;
+                scenario_review_screen(
+                    project_id,
+                    self.feature_preview.as_deref(),
+                    self.export_result.as_deref(),
+                    next_action,
+                )
+            }
         };
 
         let body = iced::widget::row![side, main].height(iced::Length::Fill);
         iced::widget::column![top, body].into()
     }
 
+    // ── private helpers ───────────────────────────────────────────────────────
+
+    fn load_project_info(&mut self, id: ProjectId) {
+        match self.repository.find_by_id(&id) {
+            Ok(Some(project)) => {
+                self.objective_draft = project.objective().to_owned();
+                self.current_project = Some(project);
+                self.screen = Screen::ProjectInfo(id);
+            }
+            Ok(None) => {
+                error!("Project not found: {id}");
+            }
+            Err(e) => {
+                error!("Error loading project: {e}");
+            }
+        }
+    }
+
     fn reload_projects(&mut self) {
         self.projects = self.repository.list_recent(50).unwrap_or_default();
+    }
+
+    fn current_flow_state(&self) -> ProjectFlowState {
+        ProjectFlowState {
+            has_name: self
+                .current_project
+                .as_ref()
+                .map(|p| !p.name().is_empty())
+                .unwrap_or(false),
+            has_objective: self
+                .current_project
+                .as_ref()
+                .map(|p| !p.objective().is_empty())
+                .unwrap_or(false),
+            actor_count: self.actors.len(),
+            feature_count: self.features.len(),
+            rule_count: self.rules.len(),
+            scenario_count: if self.feature_preview.is_some() { 1 } else { 0 },
+        }
+    }
+
+    fn build_gherkin_preview(&self, project_id: &ProjectId) -> String {
+        let features = self
+            .feature_repo
+            .list_by_project(project_id)
+            .unwrap_or_default();
+        if features.is_empty() {
+            return "# No hay funcionalidades registradas.\n# Agrega funcionalidades y reglas primero.\n"
+                .to_owned();
+        }
+
+        let mut out = String::new();
+        for feature in &features {
+            let rules = self
+                .rule_repo
+                .list_by_feature(feature.id())
+                .unwrap_or_default();
+            out.push_str("# language: es\n\n");
+            out.push_str(&format!("Característica: {}\n", feature.title()));
+            if rules.is_empty() {
+                out.push_str("  # Sin reglas registradas para esta funcionalidad.\n");
+            }
+            for rule in &rules {
+                out.push('\n');
+                out.push_str(&format!("  Regla: {}\n", rule.title()));
+                out.push('\n');
+                out.push_str(&format!("    Escenario: Verificar que {}\n", rule.title()));
+                out.push_str("      Dado que el sistema está en estado inicial\n");
+                out.push_str("      Cuando se evalúa la condición de la regla\n");
+                out.push_str(&format!("      Entonces {}\n", rule.description()));
+            }
+            out.push('\n');
+        }
+        out
     }
 }
 
@@ -156,5 +590,15 @@ fn resolve_db_path() -> std::path::PathBuf {
         data.join("specforge.db")
     } else {
         std::path::PathBuf::from("specforge.db")
+    }
+}
+
+fn resolve_export_path(project_name: &str) -> std::path::PathBuf {
+    if let Some(dirs) = ProjectDirs::from("com", "SpecForge", "SpecForgeBDD") {
+        let export_dir = dirs.data_local_dir().join("exports");
+        std::fs::create_dir_all(&export_dir).ok();
+        export_dir.join(format!("{project_name}.feature"))
+    } else {
+        std::path::PathBuf::from(format!("{project_name}.feature"))
     }
 }

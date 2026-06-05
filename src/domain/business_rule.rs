@@ -129,6 +129,34 @@ impl BusinessRule {
     }
 }
 
+pub(crate) struct BusinessRuleRow {
+    pub(crate) id: BusinessRuleId,
+    pub(crate) feature_id: FeatureId,
+    pub(crate) code: String,
+    pub(crate) title: String,
+    pub(crate) description: String,
+    pub(crate) formal_required: bool,
+    pub(crate) status: super::enums::ValidationStatus,
+    pub(crate) created_at: DateTime<Utc>,
+    pub(crate) updated_at: DateTime<Utc>,
+}
+
+impl BusinessRule {
+    pub(crate) fn from_db(row: BusinessRuleRow) -> Self {
+        Self {
+            id: row.id,
+            feature_id: row.feature_id,
+            code: row.code,
+            title: row.title,
+            description: row.description,
+            formal_required: row.formal_required,
+            status: row.status,
+            created_at: row.created_at,
+            updated_at: row.updated_at,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

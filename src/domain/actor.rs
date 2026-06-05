@@ -105,6 +105,32 @@ impl Actor {
     }
 }
 
+pub(crate) struct ActorRow {
+    pub(crate) id: ActorId,
+    pub(crate) project_id: ProjectId,
+    pub(crate) name: String,
+    pub(crate) kind: ActorKind,
+    pub(crate) description: String,
+    pub(crate) permissions: String,
+    pub(crate) created_at: DateTime<Utc>,
+    pub(crate) updated_at: DateTime<Utc>,
+}
+
+impl Actor {
+    pub(crate) fn from_db(row: ActorRow) -> Self {
+        Self {
+            id: row.id,
+            project_id: row.project_id,
+            name: row.name,
+            kind: row.kind,
+            description: row.description,
+            permissions: row.permissions,
+            created_at: row.created_at,
+            updated_at: row.updated_at,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

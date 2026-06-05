@@ -130,6 +130,36 @@ impl Feature {
     }
 }
 
+pub(crate) struct FeatureRow {
+    pub(crate) id: FeatureId,
+    pub(crate) project_id: ProjectId,
+    pub(crate) code: String,
+    pub(crate) title: String,
+    pub(crate) description: String,
+    pub(crate) actor_id: Option<ActorId>,
+    pub(crate) expected_result: String,
+    pub(crate) status: super::enums::ValidationStatus,
+    pub(crate) created_at: DateTime<Utc>,
+    pub(crate) updated_at: DateTime<Utc>,
+}
+
+impl Feature {
+    pub(crate) fn from_db(row: FeatureRow) -> Self {
+        Self {
+            id: row.id,
+            project_id: row.project_id,
+            code: row.code,
+            title: row.title,
+            description: row.description,
+            actor_id: row.actor_id,
+            expected_result: row.expected_result,
+            status: row.status,
+            created_at: row.created_at,
+            updated_at: row.updated_at,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

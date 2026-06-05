@@ -28,7 +28,7 @@ cargo clippy --all-targets --all-features -- -D warnings
 ## Estado
 
 ### Etapa actual
-**Etapa 0 — Preparación** ✅ COMPLETADA
+**Etapa 1 — Dominio mínimo** ✅ COMPLETADA
 
 ### Tareas terminadas
 - [x] Crear repositorio Git
@@ -44,9 +44,16 @@ cargo clippy --all-targets --all-features -- -D warnings
 - [x] Confirmar pruebas: cargo test ✅
 - [x] Confirmar clippy: cargo clippy -D warnings ✅
 - [x] Confirmar formato: cargo fmt --check ✅
+- [x] Etapa 1: Dominio mínimo — commit a53b5c2
+  - src/lib.rs + macro typed_id! para 12 IDs tipados
+  - DomainError (thiserror): EmptyName, EmptyTitle, EmptyCode, EmptyDescription
+  - 6 enumeraciones con Display
+  - Project, Actor, Feature, BusinessRule con validaciones
+  - ProjectSummary (read model) con From<&Project>
+  - 39 pruebas unitarias en verde
 
 ### Tareas pendientes
-- [ ] Etapa 1: Dominio mínimo (IDs tipados, Project, Actor, Feature, BusinessRule, enumeraciones)
+- [ ] Etapa 2: Escenarios Gherkin (Example, Scenario, ScenarioStep, generador, validador)
 - [ ] Etapa 2: Escenarios Gherkin
 - [ ] Etapa 3: SQLite y repositorios
 - [ ] Etapa 4: Exportación Markdown
