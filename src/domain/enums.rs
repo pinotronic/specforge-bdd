@@ -122,6 +122,51 @@ impl fmt::Display for ValidationStatus {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum StepKeyword {
+    Given,
+    When,
+    Then,
+    And,
+    But,
+}
+
+impl StepKeyword {
+    pub fn in_spanish(&self) -> &'static str {
+        match self {
+            Self::Given => "Dado",
+            Self::When => "Cuando",
+            Self::Then => "Entonces",
+            Self::And => "Y",
+            Self::But => "Pero",
+        }
+    }
+}
+
+impl fmt::Display for StepKeyword {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.in_spanish())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum WarningSeverity {
+    #[default]
+    Info,
+    Warning,
+    Error,
+}
+
+impl fmt::Display for WarningSeverity {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Info => write!(f, "Info"),
+            Self::Warning => write!(f, "Advertencia"),
+            Self::Error => write!(f, "Error"),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
