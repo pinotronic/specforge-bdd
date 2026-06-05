@@ -18,12 +18,18 @@ use specforge_bdd::{
         tdd_from_rules_generator::{TddFromRulesGenerator, TddRuleInput},
         utils::normalize_filename,
     },
-    infrastructure::database::{
-        connection, migrations, sqlite_actor_repository::SqliteActorRepository,
-        sqlite_business_rule_repository::SqliteBusinessRuleRepository,
-        sqlite_feature_repository::SqliteFeatureRepository,
-        sqlite_formal_schema_repository::SqliteFormalSchemaRepository,
-        sqlite_project_repository::SqliteProjectRepository,
+    infrastructure::{
+        ai::assistant::{
+            AiAssistant, AmbiguityInput, CoherenceInput, ScenarioSuggestionInput,
+            StructureSuggestionInput,
+        },
+        database::{
+            connection, migrations, sqlite_actor_repository::SqliteActorRepository,
+            sqlite_business_rule_repository::SqliteBusinessRuleRepository,
+            sqlite_feature_repository::SqliteFeatureRepository,
+            sqlite_formal_schema_repository::SqliteFormalSchemaRepository,
+            sqlite_project_repository::SqliteProjectRepository,
+        },
     },
     interview::flow_engine::{FlowEngine, ProjectFlowState},
     ports::{
@@ -39,10 +45,11 @@ use crate::ui::{
         sidebar::sidebar,
         topbar::{SaveStatus, topbar},
     },
-    message::Message,
+    message::{AiProviderType, Message},
     navigation::Screen,
     screens::{
         actors::actors_screen,
+        ai_settings::ai_settings_screen,
         features::features_screen,
         formal_spec::{FormalRuleOption, formal_spec_screen},
         home::home_screen,
@@ -96,6 +103,18 @@ pub struct AppState {
 
     // ui preferences
     pub dark_mode: bool,
+
+    // AI assistant
+    pub ai_assistant: AiAssistant,
+    pub ai_provider_type: AiProviderType,
+    pub ai_api_key_draft: String,
+    pub ai_claude_model_draft: String,
+    pub ai_ollama_url_draft: String,
+    pub ai_ollama_model_draft: String,
+    pub ai_loading: bool,
+    pub ai_suggestion: Option<String>,
+    pub ai_suggestion_label: Option<String>,
+    pub ai_error: Option<String>,
 
     // scenario preview & export
     pub feature_preview: Option<String>,
@@ -169,6 +188,29 @@ impl Default for AppState {
             rule_desc: String::new(),
             rule_error: None,
             dark_mode: false,
+            ai_assistant: {
+                let key = std::env::var("ANTHROPIC_API_KEY").unwrap_or_default();
+                if key.is_empty() {
+                    AiAssistant::NotConfigured
+                } else {
+                    AiAssistant::claude(key, "claude-haiku-4-5-20251001")
+                }
+            },
+            ai_provider_type: {
+                if std::env::var("ANTHROPIC_API_KEY").is_ok_and(|k| !k.is_empty()) {
+                    AiProviderType::Claude
+                } else {
+                    AiProviderType::None
+                }
+            },
+            ai_api_key_draft: String::new(),
+            ai_claude_model_draft: "claude-haiku-4-5-20251001".to_owned(),
+            ai_ollama_url_draft: "http://localhost:11434".to_owned(),
+            ai_ollama_model_draft: "llama3.2".to_owned(),
+            ai_loading: false,
+            ai_suggestion: None,
+            ai_suggestion_label: None,
+            ai_error: None,
             feature_preview: None,
             export_result: None,
             tdd_preview: None,
@@ -651,6 +693,118 @@ impl AppState {
                     }
                 }
             }
+
+            // ── AI settings ───────────────────────────────────────────────
+            Message::GoToAiSettings => {
+                self.screen = Screen::AiSettings;
+            }
+            Message::AiSelectProvider(p) => {
+                self.ai_provider_type = p;
+            }
+            Message::AiApiKeyChanged(s) => {
+                self.ai_api_key_draft = s;
+            }
+            Message::AiClaudeModelChanged(s) => {
+                self.ai_claude_model_draft = s;
+            }
+            Message::AiOllamaUrlChanged(s) => {
+                self.ai_ollama_url_draft = s;
+            }
+            Message::AiOllamaModelChanged(s) => {
+                self.ai_ollama_model_draft = s;
+            }
+            Message::AiSaveConfig => {
+                self.ai_assistant = match &self.ai_provider_type {
+                    AiProviderType::Claude => AiAssistant::claude(
+                        self.ai_api_key_draft.clone(),
+                        self.ai_claude_model_draft.clone(),
+                    ),
+                    AiProviderType::Ollama => AiAssistant::ollama(
+                        self.ai_ollama_model_draft.clone(),
+                        self.ai_ollama_url_draft.clone(),
+                    ),
+                    AiProviderType::None => AiAssistant::NotConfigured,
+                };
+                self.ai_error = None;
+            }
+
+            // ── AI responses ──────────────────────────────────────────────
+            Message::AiSuggestionReady(text) => {
+                self.ai_loading = false;
+                self.ai_suggestion = Some(text);
+                self.ai_error = None;
+            }
+            Message::AiError(msg) => {
+                self.ai_loading = false;
+                self.ai_error = Some(msg);
+                self.ai_suggestion = None;
+            }
+            Message::AiClearSuggestion => {
+                self.ai_loading = false;
+                self.ai_suggestion = None;
+                self.ai_suggestion_label = None;
+                self.ai_error = None;
+            }
+
+            // ── AI requests ───────────────────────────────────────────────
+            Message::AiSuggestScenarios(project_id) => {
+                let input = self.build_scenario_ai_input(&project_id);
+                let assistant = self.ai_assistant.clone();
+                self.ai_loading = true;
+                self.ai_suggestion = None;
+                self.ai_suggestion_label = Some("Sugerencias de escenarios Gherkin".to_owned());
+                self.ai_error = None;
+                return Task::future(async move {
+                    match assistant.suggest_scenarios(input).await {
+                        Ok(t) => Message::AiSuggestionReady(t),
+                        Err(e) => Message::AiError(e),
+                    }
+                });
+            }
+            Message::AiDetectAmbiguity(project_id, feature_id) => {
+                let input = self.build_ambiguity_ai_input(&feature_id);
+                let assistant = self.ai_assistant.clone();
+                self.ai_loading = true;
+                self.ai_suggestion = None;
+                self.ai_suggestion_label = Some("Análisis de ambigüedad en reglas".to_owned());
+                self.ai_error = None;
+                let _ = project_id;
+                return Task::future(async move {
+                    match assistant.detect_ambiguity(input).await {
+                        Ok(t) => Message::AiSuggestionReady(t),
+                        Err(e) => Message::AiError(e),
+                    }
+                });
+            }
+            Message::AiSuggestStructure(project_id) => {
+                let input = self.build_structure_ai_input(&project_id);
+                let assistant = self.ai_assistant.clone();
+                self.ai_loading = true;
+                self.ai_suggestion = None;
+                self.ai_suggestion_label =
+                    Some("Sugerencias de estructura del proyecto".to_owned());
+                self.ai_error = None;
+                return Task::future(async move {
+                    match assistant.suggest_structure(input).await {
+                        Ok(t) => Message::AiSuggestionReady(t),
+                        Err(e) => Message::AiError(e),
+                    }
+                });
+            }
+            Message::AiReviewCoherence(project_id) => {
+                let input = self.build_coherence_ai_input(&project_id);
+                let assistant = self.ai_assistant.clone();
+                self.ai_loading = true;
+                self.ai_suggestion = None;
+                self.ai_suggestion_label = Some("Revisión de coherencia del proyecto".to_owned());
+                self.ai_error = None;
+                return Task::future(async move {
+                    match assistant.review_coherence(input).await {
+                        Ok(t) => Message::AiSuggestionReady(t),
+                        Err(e) => Message::AiError(e),
+                    }
+                });
+            }
         }
         Task::none()
     }
@@ -744,10 +898,26 @@ impl AppState {
                 self.formal_preview.as_deref(),
                 self.formal_export_result.as_deref(),
             ),
+            Screen::AiSettings => ai_settings_screen(
+                &self.ai_provider_type,
+                &self.ai_api_key_draft,
+                &self.ai_claude_model_draft,
+                &self.ai_ollama_url_draft,
+                &self.ai_ollama_model_draft,
+                self.ai_assistant.is_configured(),
+                self.ai_error.as_deref(),
+            ),
         };
 
+        let ai = build_ai_panel(
+            self.ai_loading,
+            self.ai_suggestion_label.as_deref(),
+            self.ai_suggestion.as_deref(),
+            self.ai_error.as_deref(),
+        );
+
         let body = iced::widget::row![side, main].height(iced::Length::Fill);
-        iced::widget::column![top, body].into()
+        iced::widget::column![top, body, ai].into()
     }
 
     // ── private helpers ───────────────────────────────────────────────────────
@@ -943,6 +1113,195 @@ impl AppState {
 
         FormalZGenerator::generate(&name, version, Utc::now(), &inputs)
     }
+
+    // ── AI input builders ─────────────────────────────────────────────────────
+
+    fn build_scenario_ai_input(&self, project_id: &ProjectId) -> ScenarioSuggestionInput {
+        let features = self
+            .feature_repo
+            .list_by_project(project_id)
+            .unwrap_or_default();
+        let mut lines = String::new();
+        for f in &features {
+            let rules = self.rule_repo.list_by_feature(f.id()).unwrap_or_default();
+            for r in &rules {
+                lines.push_str(&format!(
+                    "- {}: {} — {}\n",
+                    r.code(),
+                    r.title(),
+                    r.description()
+                ));
+            }
+        }
+        ScenarioSuggestionInput {
+            feature_title: self
+                .current_project
+                .as_ref()
+                .map(|p| p.name().to_owned())
+                .unwrap_or_default(),
+            rule_code: "múltiples".to_owned(),
+            rule_title: "ver lista".to_owned(),
+            rule_description: lines,
+        }
+    }
+
+    fn build_ambiguity_ai_input(&self, feature_id: &FeatureId) -> AmbiguityInput {
+        let rules = self
+            .rule_repo
+            .list_by_feature(feature_id)
+            .unwrap_or_default();
+        let text = rules
+            .iter()
+            .map(|r| format!("{}: {} — {}", r.code(), r.title(), r.description()))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let feature_name = self
+            .current_feature
+            .as_ref()
+            .map(|f| f.title().to_owned())
+            .unwrap_or_default();
+        AmbiguityInput {
+            text,
+            context: feature_name,
+        }
+    }
+
+    fn build_structure_ai_input(&self, project_id: &ProjectId) -> StructureSuggestionInput {
+        let actors = self
+            .actor_repo
+            .list_by_project(project_id)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|a| a.name().to_owned())
+            .collect();
+        let features = self
+            .feature_repo
+            .list_by_project(project_id)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|f| format!("{}: {}", f.code(), f.title()))
+            .collect();
+        let (name, objective) = self
+            .current_project
+            .as_ref()
+            .map(|p| (p.name().to_owned(), p.objective().to_owned()))
+            .unwrap_or_default();
+        StructureSuggestionInput {
+            project_name: name,
+            objective,
+            actors,
+            features,
+        }
+    }
+
+    fn build_coherence_ai_input(&self, project_id: &ProjectId) -> CoherenceInput {
+        let features = self
+            .feature_repo
+            .list_by_project(project_id)
+            .unwrap_or_default();
+        let mut lines: Vec<String> = Vec::new();
+        for f in &features {
+            lines.push(format!("Funcionalidad {}: {}", f.code(), f.title()));
+            let rules = self.rule_repo.list_by_feature(f.id()).unwrap_or_default();
+            for r in &rules {
+                lines.push(format!(
+                    "  Regla {}: {} — {}",
+                    r.code(),
+                    r.title(),
+                    r.description()
+                ));
+            }
+        }
+        let name = self
+            .current_project
+            .as_ref()
+            .map(|p| p.name().to_owned())
+            .unwrap_or_default();
+        CoherenceInput {
+            project_name: name,
+            features_and_rules: lines,
+        }
+    }
+}
+
+fn build_ai_panel<'a>(
+    loading: bool,
+    label: Option<&'a str>,
+    suggestion: Option<&'a str>,
+    error: Option<&'a str>,
+) -> iced::Element<'a, Message> {
+    use crate::ui::theme::{ERROR_COLOR, HINT_COLOR, MUTED_COLOR};
+    use iced::{
+        Background, Border, Length,
+        widget::{button, column, container, row, scrollable, text},
+    };
+
+    if !loading && suggestion.is_none() && error.is_none() {
+        return text("").size(1).into();
+    }
+
+    let content: iced::Element<'a, Message> = if loading {
+        text(format!(
+            "⟳ Consultando IA{}",
+            label.map(|l| format!(" — {l}")).unwrap_or_default()
+        ))
+        .size(13)
+        .color(HINT_COLOR)
+        .into()
+    } else if let Some(err) = error {
+        row![
+            text(format!("✗ {err}"))
+                .size(13)
+                .color(ERROR_COLOR)
+                .width(Length::Fill),
+            button(text("✕").size(11))
+                .on_press(Message::AiClearSuggestion)
+                .padding([2, 6]),
+        ]
+        .spacing(8)
+        .align_y(iced::Alignment::Center)
+        .into()
+    } else if let Some(sug) = suggestion {
+        let header = row![
+            text(label.unwrap_or("✨ Sugerencia IA"))
+                .size(13)
+                .color(HINT_COLOR)
+                .width(Length::Fill),
+            button(text("✕").size(11))
+                .on_press(Message::AiClearSuggestion)
+                .padding([2, 6]),
+        ]
+        .spacing(8)
+        .align_y(iced::Alignment::Center);
+        column![
+            header,
+            scrollable(
+                text(sug)
+                    .size(12)
+                    .font(iced::Font::MONOSPACE)
+                    .color(MUTED_COLOR)
+            )
+            .height(Length::Fixed(160.0)),
+        ]
+        .spacing(6)
+        .into()
+    } else {
+        text("").size(1).into()
+    };
+
+    container(content)
+        .width(Length::Fill)
+        .padding([8, 16])
+        .style(|_| iced::widget::container::Style {
+            background: Some(Background::Color(iced::Color::from_rgb(0.97, 0.98, 1.0))),
+            border: Border {
+                width: 1.0,
+                color: iced::Color::from_rgb(0.80, 0.85, 0.95),
+                radius: 0.0.into(),
+            },
+            ..Default::default()
+        })
+        .into()
 }
 
 fn screen_project_id(screen: &Screen) -> Option<&ProjectId> {
@@ -954,7 +1313,7 @@ fn screen_project_id(screen: &Screen) -> Option<&ProjectId> {
         | Screen::TddPlan(id)
         | Screen::FormalSpec(id) => Some(id),
         Screen::Rules(id, _) => Some(id),
-        Screen::Home | Screen::NewProject => None,
+        Screen::Home | Screen::NewProject | Screen::AiSettings => None,
     }
 }
 

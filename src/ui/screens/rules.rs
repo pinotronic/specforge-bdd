@@ -12,7 +12,7 @@ use specforge_bdd::domain::{
 use crate::ui::{
     components::empty_state::empty_state,
     message::Message,
-    theme::{CONTENT_BG, ERROR_COLOR},
+    theme::{CONTENT_BG, ERROR_COLOR, HINT_COLOR},
 };
 
 #[allow(clippy::too_many_arguments)]
@@ -134,7 +134,21 @@ pub fn rules_screen<'a>(
     ]
     .align_y(iced::Alignment::Center);
 
-    let content = column![heading, rule_list, form, error_widget, add_btn, nav]
+    let ai_btn = row![
+        button(text("✨ Revisar ambigüedad con IA").size(13))
+            .on_press(Message::AiDetectAmbiguity(
+                project_id.clone(),
+                feature_id.clone()
+            ))
+            .padding([6, 14]),
+        iced::widget::Space::new().width(Length::Fill),
+        text("Analiza las reglas en busca de términos vagos")
+            .size(11)
+            .color(HINT_COLOR),
+    ]
+    .align_y(iced::Alignment::Center);
+
+    let content = column![heading, rule_list, form, error_widget, add_btn, ai_btn, nav]
         .spacing(20)
         .padding(32)
         .max_width(720);

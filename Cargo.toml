@@ -26,8 +26,10 @@ directories = "6"
 rfd = "0.15"
 tracing = "0.1"
 tracing-subscriber = "0.3"
+reqwest = { version = "0.12", features = ["json"] }
 
 [dev-dependencies]
+tokio = { version = "1", features = ["rt", "macros"] }
 
 [profile.release]
 opt-level = 3

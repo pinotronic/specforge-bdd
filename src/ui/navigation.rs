@@ -11,4 +11,5 @@ pub enum Screen {
     ScenarioReview(ProjectId),
     TddPlan(ProjectId),
     FormalSpec(ProjectId),
+    AiSettings,
 }

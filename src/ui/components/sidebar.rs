@@ -16,6 +16,14 @@ pub fn sidebar<'a>(current: &Screen, project_id: Option<&'a ProjectId>) -> Eleme
 
     items.push(nav_item("← Inicio", current == &Screen::Home, Message::GoToHome).into());
     items.push(nav_item("+ Nuevo proyecto", false, Message::GoToNewProject).into());
+    items.push(
+        nav_item(
+            "⚙ Ajustes IA",
+            current == &Screen::AiSettings,
+            Message::GoToAiSettings,
+        )
+        .into(),
+    );
 
     if let Some(pid) = project_id {
         items.push(divider());

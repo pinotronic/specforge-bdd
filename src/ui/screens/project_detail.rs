@@ -52,6 +52,10 @@ pub fn project_detail_screen<'a>(
 
     let card = progress_card(progress_percent, "");
 
+    let ai_btn = button(text("✨ Sugerir estructura con IA").size(13))
+        .on_press(Message::AiSuggestStructure(project.id().clone()))
+        .padding([6, 14]);
+
     let nav_btn = button(text("→ Registrar actores").size(14))
         .on_press(Message::GoToActors(project.id().clone()))
         .padding([8, 20]);
@@ -63,6 +67,7 @@ pub fn project_detail_screen<'a>(
         objective_field,
         hint,
         card,
+        ai_btn,
         nav_btn
     ]
     .spacing(20)

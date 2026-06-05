@@ -5,7 +5,10 @@ use iced::{
 
 use specforge_bdd::domain::ids::ProjectId;
 
-use crate::ui::{message::Message, theme::CONTENT_BG};
+use crate::ui::{
+    message::Message,
+    theme::{CONTENT_BG, HINT_COLOR},
+};
 
 pub fn scenario_review_screen<'a>(
     project_id: &'a ProjectId,
@@ -77,6 +80,21 @@ pub fn scenario_review_screen<'a>(
     ]
     .align_y(iced::Alignment::Center);
 
+    let ai_row = row![
+        button(text("✨ Sugerir escenarios con IA").size(13))
+            .on_press(Message::AiSuggestScenarios(project_id.clone()))
+            .padding([6, 14]),
+        iced::widget::Space::new().width(10),
+        button(text("✨ Revisar coherencia").size(13))
+            .on_press(Message::AiReviewCoherence(project_id.clone()))
+            .padding([6, 14]),
+        iced::widget::Space::new().width(Length::Fill),
+        text("(requiere proveedor IA configurado)")
+            .size(11)
+            .color(HINT_COLOR),
+    ]
+    .align_y(iced::Alignment::Center);
+
     let content = column![
         heading,
         hint,
@@ -84,6 +102,7 @@ pub fn scenario_review_screen<'a>(
         preview_widget,
         export_btn,
         result_widget,
+        ai_row,
         nav
     ]
     .spacing(20)

@@ -5,6 +5,23 @@ use specforge_bdd::domain::{
 
 use crate::ui::screens::formal_spec::FormalRuleOption;
 
+#[derive(Debug, Clone, PartialEq)]
+pub enum AiProviderType {
+    None,
+    Claude,
+    Ollama,
+}
+
+impl std::fmt::Display for AiProviderType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::None => write!(f, "Sin proveedor"),
+            Self::Claude => write!(f, "Claude API"),
+            Self::Ollama => write!(f, "Ollama (local)"),
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum Message {
     // ── home ──────────────────────────────────────────────────────────────
@@ -28,6 +45,7 @@ pub enum Message {
     GoToScenarioReview(ProjectId),
     GoToTddPlan(ProjectId),
     GoToFormalSpec(ProjectId),
+    GoToAiSettings,
 
     // ── project info ─────────────────────────────────────────────────────
     ProjectObjectiveChanged(String),
@@ -79,4 +97,23 @@ pub enum Message {
     DeleteFormalSchema(FormalSchemaId, BusinessRuleId, ProjectId),
     GenerateFormalZ(ProjectId),
     ExportFormalZ,
+
+    // ── AI settings ───────────────────────────────────────────────────────
+    AiSelectProvider(AiProviderType),
+    AiApiKeyChanged(String),
+    AiClaudeModelChanged(String),
+    AiOllamaUrlChanged(String),
+    AiOllamaModelChanged(String),
+    AiSaveConfig,
+
+    // ── AI requests ───────────────────────────────────────────────────────
+    AiSuggestScenarios(ProjectId),
+    AiDetectAmbiguity(ProjectId, FeatureId),
+    AiSuggestStructure(ProjectId),
+    AiReviewCoherence(ProjectId),
+
+    // ── AI responses ──────────────────────────────────────────────────────
+    AiSuggestionReady(String),
+    AiError(String),
+    AiClearSuggestion,
 }
