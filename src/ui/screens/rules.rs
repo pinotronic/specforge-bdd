@@ -9,7 +9,11 @@ use specforge_bdd::domain::{
     ids::{FeatureId, ProjectId},
 };
 
-use crate::ui::{message::Message, theme::CONTENT_BG};
+use crate::ui::{
+    components::empty_state::empty_state,
+    message::Message,
+    theme::{CONTENT_BG, ERROR_COLOR},
+};
 
 #[allow(clippy::too_many_arguments)]
 pub fn rules_screen<'a>(
@@ -29,10 +33,10 @@ pub fn rules_screen<'a>(
     let heading = text(feature_label).size(22);
 
     let rule_list: Element<'a, Message> = if rules.is_empty() {
-        text("No hay reglas de negocio registradas.")
-            .size(14)
-            .color(iced::Color::from_rgb(0.5, 0.5, 0.5))
-            .into()
+        empty_state(
+            "No hay reglas de negocio registradas.",
+            "Agrega reglas. Usa el botón Z para marcarlas como formales.",
+        )
     } else {
         let rows: Vec<Element<'a, Message>> = rules
             .iter()
@@ -111,10 +115,7 @@ pub fn rules_screen<'a>(
     .spacing(10);
 
     let error_widget: Element<'a, Message> = match error {
-        Some(msg) => text(msg)
-            .size(13)
-            .color(iced::Color::from_rgb(0.85, 0.2, 0.2))
-            .into(),
+        Some(msg) => text(msg).size(13).color(ERROR_COLOR).into(),
         None => text("").size(13).into(),
     };
 

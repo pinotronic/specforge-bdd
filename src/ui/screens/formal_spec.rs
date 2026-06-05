@@ -9,7 +9,10 @@ use specforge_bdd::domain::{
     ids::{BusinessRuleId, ProjectId},
 };
 
-use crate::ui::{message::Message, theme::CONTENT_BG};
+use crate::ui::{
+    message::Message,
+    theme::{CONTENT_BG, WARNING_COLOR},
+};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct FormalRuleOption {
@@ -66,9 +69,9 @@ pub fn formal_spec_screen<'a>(
                 ];
                 if rule_schemas.is_empty() {
                     items.push(
-                        text("  Sin esquemas Z definidos.")
+                        text("  ⚠ Sin esquemas Z definidos.")
                             .size(12)
-                            .color(iced::Color::from_rgb(0.6, 0.6, 0.6))
+                            .color(WARNING_COLOR)
                             .into(),
                     );
                 } else {

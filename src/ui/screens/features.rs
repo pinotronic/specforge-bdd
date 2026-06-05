@@ -5,7 +5,11 @@ use iced::{
 
 use specforge_bdd::domain::{feature::Feature, ids::ProjectId};
 
-use crate::ui::{message::Message, theme::CONTENT_BG};
+use crate::ui::{
+    components::empty_state::empty_state,
+    message::Message,
+    theme::{CONTENT_BG, ERROR_COLOR},
+};
 
 pub fn features_screen<'a>(
     project_id: &'a ProjectId,
@@ -17,10 +21,10 @@ pub fn features_screen<'a>(
     let heading = text("Funcionalidades").size(22);
 
     let feat_list: Element<'a, Message> = if features.is_empty() {
-        text("No hay funcionalidades registradas.")
-            .size(14)
-            .color(iced::Color::from_rgb(0.5, 0.5, 0.5))
-            .into()
+        empty_state(
+            "No hay funcionalidades registradas.",
+            "Agrega la primera funcionalidad con el formulario.",
+        )
     } else {
         let rows: Vec<Element<'a, Message>> = features
             .iter()
@@ -72,10 +76,7 @@ pub fn features_screen<'a>(
     .spacing(10);
 
     let error_widget: Element<'a, Message> = match error {
-        Some(msg) => text(msg)
-            .size(13)
-            .color(iced::Color::from_rgb(0.85, 0.2, 0.2))
-            .into(),
+        Some(msg) => text(msg).size(13).color(ERROR_COLOR).into(),
         None => text("").size(13).into(),
     };
 

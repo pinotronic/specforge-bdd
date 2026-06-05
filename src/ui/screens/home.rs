@@ -5,7 +5,7 @@ use iced::{
 
 use specforge_bdd::domain::project::ProjectSummary;
 
-use crate::ui::{message::Message, theme::CONTENT_BG};
+use crate::ui::{components::empty_state::empty_state, message::Message, theme::CONTENT_BG};
 
 pub fn home_screen<'a>(
     projects: &'a [ProjectSummary],
@@ -21,12 +21,11 @@ pub fn home_screen<'a>(
     .align_y(iced::Alignment::Center);
 
     let project_list: Element<'a, Message> = if projects.is_empty() {
-        container(
-            text("No hay proyectos todavía. Crea el primero con el botón superior.")
-                .size(15)
-                .color(iced::Color::from_rgb(0.5, 0.5, 0.5)),
-        )
-        .padding(40)
+        container(empty_state(
+            "No hay proyectos todavía.",
+            "Crea el primero con el botón superior.",
+        ))
+        .padding([24, 0])
         .into()
     } else {
         let rows: Vec<Element<'a, Message>> =

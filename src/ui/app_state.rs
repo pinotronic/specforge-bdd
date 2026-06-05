@@ -94,6 +94,9 @@ pub struct AppState {
     pub rule_desc: String,
     pub rule_error: Option<String>,
 
+    // ui preferences
+    pub dark_mode: bool,
+
     // scenario preview & export
     pub feature_preview: Option<String>,
     pub export_result: Option<String>,
@@ -165,6 +168,7 @@ impl Default for AppState {
             rule_title: String::new(),
             rule_desc: String::new(),
             rule_error: None,
+            dark_mode: false,
             feature_preview: None,
             export_result: None,
             tdd_preview: None,
@@ -195,6 +199,11 @@ impl Default for AppState {
 impl AppState {
     pub fn update(&mut self, message: Message) -> Task<Message> {
         match message {
+            // ── ui ────────────────────────────────────────────────────────
+            Message::ToggleTheme => {
+                self.dark_mode = !self.dark_mode;
+            }
+
             // ── navigation ────────────────────────────────────────────────
             Message::GoToHome => {
                 self.screen = Screen::Home;
@@ -648,8 +657,14 @@ impl AppState {
 
     pub fn view(&self) -> Element<'_, Message> {
         let project_name = self.current_project.as_ref().map(|p| p.name());
-        let top = topbar(project_name, &self.save_status);
-        let side = sidebar(&self.screen);
+        let project_id = screen_project_id(&self.screen);
+        let progress = if project_id.is_some() {
+            Some(FlowEngine::progress(&self.current_flow_state()).overall_percent)
+        } else {
+            None
+        };
+        let top = topbar(project_name, &self.save_status, progress, self.dark_mode);
+        let side = sidebar(&self.screen, project_id);
 
         let main: Element<'_, Message> = match &self.screen {
             Screen::Home => home_screen(&self.projects, self.deleting.as_ref()),
@@ -660,9 +675,14 @@ impl AppState {
             ),
             Screen::ProjectInfo(_) => {
                 let flow_state = self.current_flow_state();
-                let next_action = FlowEngine::progress(&flow_state).next_action;
+                let prog = FlowEngine::progress(&flow_state);
                 if let Some(project) = &self.current_project {
-                    project_detail_screen(project, &self.objective_draft, next_action)
+                    project_detail_screen(
+                        project,
+                        &self.objective_draft,
+                        prog.next_action,
+                        prog.overall_percent,
+                    )
                 } else {
                     home_screen(&self.projects, self.deleting.as_ref())
                 }
@@ -922,6 +942,19 @@ impl AppState {
             .unwrap_or_else(|| ("Proyecto".to_owned(), 1));
 
         FormalZGenerator::generate(&name, version, Utc::now(), &inputs)
+    }
+}
+
+fn screen_project_id(screen: &Screen) -> Option<&ProjectId> {
+    match screen {
+        Screen::ProjectInfo(id)
+        | Screen::Actors(id)
+        | Screen::Features(id)
+        | Screen::ScenarioReview(id)
+        | Screen::TddPlan(id)
+        | Screen::FormalSpec(id) => Some(id),
+        Screen::Rules(id, _) => Some(id),
+        Screen::Home | Screen::NewProject => None,
     }
 }
 

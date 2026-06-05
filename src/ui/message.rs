@@ -62,6 +62,9 @@ pub enum Message {
     GenerateTddPlan(ProjectId),
     ExportTddPlan,
 
+    // ── ui ────────────────────────────────────────────────────────────────
+    ToggleTheme,
+
     // ── formal Z ──────────────────────────────────────────────────────────
     SelectFormalRule(FormalRuleOption),
     SchemaCodeChanged(String),

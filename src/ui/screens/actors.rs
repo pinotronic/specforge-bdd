@@ -5,7 +5,11 @@ use iced::{
 
 use specforge_bdd::domain::{actor::Actor, enums::ActorKind, ids::ProjectId};
 
-use crate::ui::{message::Message, theme::CONTENT_BG};
+use crate::ui::{
+    components::empty_state::empty_state,
+    message::Message,
+    theme::{CONTENT_BG, ERROR_COLOR},
+};
 
 pub fn actors_screen<'a>(
     project_id: &'a ProjectId,
@@ -18,10 +22,10 @@ pub fn actors_screen<'a>(
     let heading = text("Actores del sistema").size(22);
 
     let actor_list: Element<'a, Message> = if actors.is_empty() {
-        text("No hay actores registrados todavía.")
-            .size(14)
-            .color(iced::Color::from_rgb(0.5, 0.5, 0.5))
-            .into()
+        empty_state(
+            "No hay actores registrados.",
+            "Agrega el primero con el formulario.",
+        )
     } else {
         let rows: Vec<Element<'a, Message>> = actors
             .iter()
@@ -78,10 +82,7 @@ pub fn actors_screen<'a>(
     .spacing(10);
 
     let error_widget: Element<'a, Message> = match error {
-        Some(msg) => text(msg)
-            .size(13)
-            .color(iced::Color::from_rgb(0.85, 0.2, 0.2))
-            .into(),
+        Some(msg) => text(msg).size(13).color(ERROR_COLOR).into(),
         None => text("").size(13).into(),
     };
 

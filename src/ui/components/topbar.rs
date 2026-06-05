@@ -1,11 +1,11 @@
 use iced::{
-    Background, Border, Color, Element, Length,
-    widget::{container, row, text},
+    Background, Border, Element, Length,
+    widget::{button, container, row, text},
 };
 
 use crate::ui::{
     message::Message,
-    theme::{TOPBAR_BG, TOPBAR_TEXT},
+    theme::{ACCENT, SUCCESS_COLOR, TOPBAR_BG, TOPBAR_TEXT},
 };
 
 #[derive(Debug, Clone)]
@@ -23,30 +23,67 @@ impl SaveStatus {
     }
 }
 
-pub fn topbar<'a>(project_name: Option<&str>, status: &'a SaveStatus) -> Element<'a, Message> {
+pub fn topbar<'a>(
+    project_name: Option<&str>,
+    status: &'a SaveStatus,
+    progress: Option<u8>,
+    dark_mode: bool,
+) -> Element<'a, Message> {
     let title = text("SpecForge BDD")
-        .size(18)
+        .size(16)
         .color(TOPBAR_TEXT)
         .font(iced::Font::MONOSPACE);
 
     let project_label = project_name
-        .map(|n| text(format!("Proyecto: {n}")).size(14).color(TOPBAR_TEXT))
-        .unwrap_or_else(|| text("").size(14).color(TOPBAR_TEXT));
+        .map(|n| text(format!("  {n}")).size(13).color(TOPBAR_TEXT))
+        .unwrap_or_else(|| text("").size(13).color(TOPBAR_TEXT));
 
-    let status_label = text(status.label()).size(13).color(match status {
+    let progress_label: Element<'a, Message> = match progress {
+        Some(pct) if pct > 0 => {
+            let filled = (pct.min(100) / 10) as usize;
+            let bar: String = "█".repeat(filled) + &"░".repeat(10 - filled);
+            text(format!("{bar} {pct}%"))
+                .size(11)
+                .font(iced::Font::MONOSPACE)
+                .color(ACCENT)
+                .into()
+        }
+        _ => text("").size(11).into(),
+    };
+
+    let status_label = text(status.label()).size(12).color(match status {
         SaveStatus::Idle => TOPBAR_TEXT,
-        SaveStatus::Saved => Color::from_rgb(0.5, 1.0, 0.6),
+        SaveStatus::Saved => SUCCESS_COLOR,
     });
+
+    let theme_icon = if dark_mode { "☀" } else { "🌙" };
+    let theme_btn = button(text(theme_icon).size(14).color(TOPBAR_TEXT))
+        .on_press(Message::ToggleTheme)
+        .style(|_theme, _status| button::Style {
+            background: Some(Background::Color(iced::Color::from_rgba(
+                1.0, 1.0, 1.0, 0.10,
+            ))),
+            text_color: TOPBAR_TEXT,
+            border: Border {
+                radius: 4.0.into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        })
+        .padding([4, 10]);
 
     let bar = row![
         title,
-        iced::widget::Space::new().width(iced::Length::Fill),
         project_label,
-        iced::widget::Space::new().width(iced::Length::Fill),
-        status_label
+        iced::widget::Space::new().width(Length::Fill),
+        progress_label,
+        iced::widget::Space::new().width(16),
+        status_label,
+        iced::widget::Space::new().width(8),
+        theme_btn,
     ]
-    .padding(12)
-    .spacing(12)
+    .padding(10)
+    .spacing(4)
     .align_y(iced::Alignment::Center);
 
     container(bar)

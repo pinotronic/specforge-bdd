@@ -8,8 +8,12 @@ pub mod theme;
 use app_state::AppState;
 use iced::Task;
 
-fn app_theme(_: &AppState) -> iced::Theme {
-    iced::Theme::Light
+fn app_theme(state: &AppState) -> iced::Theme {
+    if state.dark_mode {
+        iced::Theme::Dark
+    } else {
+        iced::Theme::Light
+    }
 }
 
 pub fn run() -> iced::Result {
