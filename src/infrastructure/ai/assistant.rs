@@ -1,4 +1,6 @@
-use crate::infrastructure::ai::{claude::ClaudeAssistant, ollama::OllamaAssistant};
+use crate::infrastructure::ai::{
+    claude::ClaudeAssistant, minimax::MinimaxAssistant, ollama::OllamaAssistant,
+};
 
 // ── input types ──────────────────────────────────────────────────────────────
 
@@ -36,6 +38,7 @@ pub struct CoherenceInput {
 pub enum AiAssistant {
     Claude(ClaudeAssistant),
     Ollama(OllamaAssistant),
+    MiniMax(MinimaxAssistant),
     NotConfigured,
 }
 
@@ -46,6 +49,10 @@ impl AiAssistant {
 
     pub fn ollama(model: impl Into<String>, base_url: impl Into<String>) -> Self {
         Self::Ollama(OllamaAssistant::new(model, base_url))
+    }
+
+    pub fn minimax(api_key: impl Into<String>, model: impl Into<String>) -> Self {
+        Self::MiniMax(MinimaxAssistant::new(api_key, model))
     }
 
     pub fn is_configured(&self) -> bool {
@@ -78,6 +85,7 @@ impl AiAssistant {
         match self {
             Self::Claude(c) => c.complete(prompt).await,
             Self::Ollama(o) => o.complete(prompt).await,
+            Self::MiniMax(m) => m.complete(prompt).await,
             Self::NotConfigured => Err("Configura un proveedor de IA en ⚙ Ajustes IA.".to_owned()),
         }
     }

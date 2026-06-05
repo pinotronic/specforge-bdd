@@ -8,12 +8,15 @@ use crate::ui::{
     theme::{CONTENT_BG, ERROR_COLOR, HINT_COLOR, MUTED_COLOR, SUCCESS_COLOR},
 };
 
+#[allow(clippy::too_many_arguments)]
 pub fn ai_settings_screen<'a>(
     provider: &'a AiProviderType,
     api_key_draft: &'a str,
     claude_model_draft: &'a str,
     ollama_url_draft: &'a str,
     ollama_model_draft: &'a str,
+    minimax_api_key_draft: &'a str,
+    minimax_model_draft: &'a str,
     is_configured: bool,
     ai_error: Option<&'a str>,
 ) -> Element<'a, Message> {
@@ -30,6 +33,7 @@ La clave API solo se guarda en memoria durante la sesión.",
     let providers = vec![
         AiProviderType::None,
         AiProviderType::Claude,
+        AiProviderType::MiniMax,
         AiProviderType::Ollama,
     ];
     let provider_row = row![
@@ -66,6 +70,43 @@ La clave API solo se guarda en memoria durante la sesión.",
             text("Modelos sugeridos: claude-haiku-4-5-20251001 (rápido) · claude-sonnet-4-6 (mejor calidad)")
                 .size(11)
                 .color(MUTED_COLOR),
+        ]
+        .spacing(10)
+        .into()
+    } else {
+        text("").size(1).into()
+    };
+
+    // ── MiniMax fields ────────────────────────────────────────────────────
+    let minimax_section: Element<'a, Message> = if *provider == AiProviderType::MiniMax {
+        column![
+            text("MiniMax M3").size(15).color(HINT_COLOR),
+            row![
+                text("API Key *").size(13).width(120),
+                text_input("eyJ…", minimax_api_key_draft)
+                    .on_input(Message::AiMinimaxApiKeyChanged)
+                    .padding([7, 10])
+                    .size(14)
+                    .width(Length::Fill),
+            ]
+            .spacing(12)
+            .align_y(iced::Alignment::Center),
+            row![
+                text("Modelo").size(13).width(120),
+                text_input("MiniMax-M3", minimax_model_draft)
+                    .on_input(Message::AiMinimaxModelChanged)
+                    .padding([7, 10])
+                    .size(14)
+                    .width(Length::Fill),
+            ]
+            .spacing(12)
+            .align_y(iced::Alignment::Center),
+            text(
+                "Endpoint: api.minimax.chat/v1/chat/completions  \
+Obtén tu API key en platform.minimaxi.com"
+            )
+            .size(11)
+            .color(MUTED_COLOR),
         ]
         .spacing(10)
         .into()
@@ -137,6 +178,7 @@ La clave API solo se guarda en memoria durante la sesión.",
         description,
         provider_row,
         claude_section,
+        minimax_section,
         ollama_section,
         save_btn,
         status,

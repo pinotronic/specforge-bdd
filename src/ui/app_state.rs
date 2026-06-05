@@ -111,6 +111,8 @@ pub struct AppState {
     pub ai_claude_model_draft: String,
     pub ai_ollama_url_draft: String,
     pub ai_ollama_model_draft: String,
+    pub ai_minimax_api_key_draft: String,
+    pub ai_minimax_model_draft: String,
     pub ai_loading: bool,
     pub ai_suggestion: Option<String>,
     pub ai_suggestion_label: Option<String>,
@@ -207,6 +209,8 @@ impl Default for AppState {
             ai_claude_model_draft: "claude-haiku-4-5-20251001".to_owned(),
             ai_ollama_url_draft: "http://localhost:11434".to_owned(),
             ai_ollama_model_draft: "llama3.2".to_owned(),
+            ai_minimax_api_key_draft: String::new(),
+            ai_minimax_model_draft: "MiniMax-M3".to_owned(),
             ai_loading: false,
             ai_suggestion: None,
             ai_suggestion_label: None,
@@ -713,11 +717,21 @@ impl AppState {
             Message::AiOllamaModelChanged(s) => {
                 self.ai_ollama_model_draft = s;
             }
+            Message::AiMinimaxApiKeyChanged(s) => {
+                self.ai_minimax_api_key_draft = s;
+            }
+            Message::AiMinimaxModelChanged(s) => {
+                self.ai_minimax_model_draft = s;
+            }
             Message::AiSaveConfig => {
                 self.ai_assistant = match &self.ai_provider_type {
                     AiProviderType::Claude => AiAssistant::claude(
                         self.ai_api_key_draft.clone(),
                         self.ai_claude_model_draft.clone(),
+                    ),
+                    AiProviderType::MiniMax => AiAssistant::minimax(
+                        self.ai_minimax_api_key_draft.clone(),
+                        self.ai_minimax_model_draft.clone(),
                     ),
                     AiProviderType::Ollama => AiAssistant::ollama(
                         self.ai_ollama_model_draft.clone(),
@@ -904,6 +918,8 @@ impl AppState {
                 &self.ai_claude_model_draft,
                 &self.ai_ollama_url_draft,
                 &self.ai_ollama_model_draft,
+                &self.ai_minimax_api_key_draft,
+                &self.ai_minimax_model_draft,
                 self.ai_assistant.is_configured(),
                 self.ai_error.as_deref(),
             ),

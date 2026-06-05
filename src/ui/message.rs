@@ -9,6 +9,7 @@ use crate::ui::screens::formal_spec::FormalRuleOption;
 pub enum AiProviderType {
     None,
     Claude,
+    MiniMax,
     Ollama,
 }
 
@@ -17,6 +18,7 @@ impl std::fmt::Display for AiProviderType {
         match self {
             Self::None => write!(f, "Sin proveedor"),
             Self::Claude => write!(f, "Claude API"),
+            Self::MiniMax => write!(f, "MiniMax M3"),
             Self::Ollama => write!(f, "Ollama (local)"),
         }
     }
@@ -104,6 +106,8 @@ pub enum Message {
     AiClaudeModelChanged(String),
     AiOllamaUrlChanged(String),
     AiOllamaModelChanged(String),
+    AiMinimaxApiKeyChanged(String),
+    AiMinimaxModelChanged(String),
     AiSaveConfig,
 
     // ── AI requests ───────────────────────────────────────────────────────
