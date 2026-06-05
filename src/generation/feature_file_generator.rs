@@ -1,4 +1,10 @@
-use crate::domain::scenario::Scenario;
+use std::path::PathBuf;
+
+use crate::{
+    domain::scenario::Scenario,
+    generation::{export_data::ProjectExportData, utils::normalize_filename},
+    ports::export_service::VirtualFile,
+};
 
 pub struct RuleInput {
     pub title: String,
@@ -53,6 +59,30 @@ impl FeatureFileGenerator {
         }
 
         out
+    }
+
+    /// Generates one VirtualFile per Feature in the export data.
+    pub fn generate_all_features(data: &ProjectExportData) -> Vec<VirtualFile> {
+        data.features
+            .iter()
+            .map(|feat_data| {
+                let input = FeatureFileInput {
+                    language: "es".to_owned(),
+                    feature_title: feat_data.feature.title().to_owned(),
+                    rules: feat_data
+                        .rules
+                        .iter()
+                        .map(|rd| RuleInput {
+                            title: rd.rule.title().to_owned(),
+                            scenarios: rd.scenarios.clone(),
+                        })
+                        .collect(),
+                };
+                let content = Self::generate(&input);
+                let filename = format!("{}.feature", normalize_filename(feat_data.feature.code()));
+                VirtualFile::new(PathBuf::from("features").join(filename), content)
+            })
+            .collect()
     }
 }
 
