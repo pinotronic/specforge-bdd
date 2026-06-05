@@ -22,7 +22,7 @@ pub fn run() -> iced::Result {
         AppState::update,
         AppState::view,
     )
-    .title(|_: &AppState| String::from("SpecForge BDD"))
+    .title(|_: &AppState| format!("SpecForge BDD v{}", env!("CARGO_PKG_VERSION")))
     .window_size(iced::Size::new(1200.0, 800.0))
     .theme(app_theme)
     .run()

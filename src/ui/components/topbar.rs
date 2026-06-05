@@ -29,7 +29,7 @@ pub fn topbar<'a>(
     progress: Option<u8>,
     dark_mode: bool,
 ) -> Element<'a, Message> {
-    let title = text("SpecForge BDD")
+    let title = text(format!("SpecForge BDD v{}", env!("CARGO_PKG_VERSION")))
         .size(16)
         .color(TOPBAR_TEXT)
         .font(iced::Font::MONOSPACE);
