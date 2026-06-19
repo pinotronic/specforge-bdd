@@ -55,6 +55,10 @@ typed_id!(TddTestCaseId);
 typed_id!(GlossaryTermId);
 typed_id!(ExportId);
 typed_id!(WarningId);
+typed_id!(TeamMemberId);
+typed_id!(TaskId);
+typed_id!(NfRequirementId);
+typed_id!(RiskItemId);
 
 #[cfg(test)]
 mod tests {

@@ -5,7 +5,7 @@ use iced::{
 
 use specforge_bdd::domain::enums::SpecificationLevel;
 
-use crate::ui::{message::Message, theme::CONTENT_BG};
+use crate::ui::{components::help_panel::help_panel, message::Message, theme::CONTENT_BG};
 
 pub fn project_form_screen<'a>(
     name: &'a str,
@@ -13,6 +13,16 @@ pub fn project_form_screen<'a>(
     error: Option<&'a str>,
 ) -> Element<'a, Message> {
     let title = text("Nuevo proyecto").size(22);
+
+    let guide = help_panel(
+        "Nivel de especificación",
+        &[
+            "Básico  — Genera requisitos y escenarios BDD en formato Gherkin.",
+            "Intermedio — Agrega un Plan TDD con casos de prueba sugeridos.",
+            "Formal  — Incluye especificación Z con estados, invariantes y operaciones.",
+            "Puedes cambiar el nivel en cualquier momento sin perder datos.",
+        ],
+    );
 
     let name_field = column![
         text("Nombre del proyecto *").size(14),
@@ -61,7 +71,7 @@ pub fn project_form_screen<'a>(
     .spacing(12)
     .align_y(iced::Alignment::Center);
 
-    let form = column![title, name_field, level_field, error_widget, buttons]
+    let form = column![title, guide, name_field, level_field, error_widget, buttons]
         .spacing(20)
         .max_width(560)
         .padding(32);

@@ -11,6 +11,8 @@ use crate::ui::{
     theme::{ACCENT, DIVIDER_COLOR, MUTED_COLOR, SIDEBAR_BG, SIDEBAR_TEXT},
 };
 
+type StepEntry = (&'static str, fn(ProjectId) -> Message);
+
 pub fn sidebar<'a>(current: &Screen, project_id: Option<&'a ProjectId>) -> Element<'a, Message> {
     let mut items: Vec<Element<'a, Message>> = Vec::new();
 
@@ -28,17 +30,70 @@ pub fn sidebar<'a>(current: &Screen, project_id: Option<&'a ProjectId>) -> Eleme
     if let Some(pid) = project_id {
         items.push(divider());
 
-        type StepFn = fn(ProjectId) -> Message;
-        let steps: &[(&str, StepFn)] = &[
+        // Section: Definición
+        items.push(section_label("— Definición —"));
+        let definition_steps: &[StepEntry] = &[
             ("Información", |id| Message::GoToProjectInfo(id)),
             ("Actores", |id| Message::GoToActors(id)),
             ("Funcionalidades", |id| Message::GoToFeatures(id)),
+        ];
+        for (label, make_msg) in definition_steps {
+            let active = is_step_active(current, label);
+            let msg = make_msg(pid.clone());
+            items.push(step_item(label, active, msg).into());
+        }
+
+        items.push(divider());
+
+        // Section: Análisis y diseño
+        items.push(section_label("— Análisis y diseño —"));
+        let analysis_steps: &[StepEntry] = &[
+            ("Análisis", |id| Message::GoToAnalysis(id)),
+            ("Diseño", |id| Message::GoToDesign(id)),
+        ];
+        for (label, make_msg) in analysis_steps {
+            let active = is_step_active(current, label);
+            let msg = make_msg(pid.clone());
+            items.push(step_item(label, active, msg).into());
+        }
+
+        items.push(divider());
+
+        // Section: Especificación
+        items.push(section_label("— Especificación —"));
+        let spec_steps: &[StepEntry] = &[
             ("Escenarios", |id| Message::GoToScenarioReview(id)),
-            ("Plan TDD", |id| Message::GoToTddPlan(id)),
             ("Formal Z", |id| Message::GoToFormalSpec(id)),
         ];
+        for (label, make_msg) in spec_steps {
+            let active = is_step_active(current, label);
+            let msg = make_msg(pid.clone());
+            items.push(step_item(label, active, msg).into());
+        }
 
-        for (label, make_msg) in steps {
+        items.push(divider());
+
+        // Section: Construcción
+        items.push(section_label("— Construcción —"));
+        let build_steps: &[StepEntry] = &[("Plan TDD", |id| Message::GoToTddPlan(id))];
+        for (label, make_msg) in build_steps {
+            let active = is_step_active(current, label);
+            let msg = make_msg(pid.clone());
+            items.push(step_item(label, active, msg).into());
+        }
+
+        items.push(divider());
+
+        // Section: Proceso
+        items.push(section_label("— Proceso —"));
+        let process_steps: &[StepEntry] = &[
+            ("Equipo", |id| Message::GoToTeam(id)),
+            ("Tareas", |id| Message::GoToTasks(id)),
+            ("Validación", |id| Message::GoToValidation(id)),
+            ("Auditoría", |id| Message::GoToAudit(id)),
+            ("Implementación", |id| Message::GoToDeployment(id)),
+        ];
+        for (label, make_msg) in process_steps {
             let active = is_step_active(current, label);
             let msg = make_msg(pid.clone());
             items.push(step_item(label, active, msg).into());
@@ -68,6 +123,13 @@ fn is_step_active(screen: &Screen, label: &str) -> bool {
         (Screen::ScenarioReview(_), "Escenarios") => true,
         (Screen::TddPlan(_), "Plan TDD") => true,
         (Screen::FormalSpec(_), "Formal Z") => true,
+        (Screen::Team(_), "Equipo") => true,
+        (Screen::Analysis(_), "Análisis") => true,
+        (Screen::Design(_), "Diseño") => true,
+        (Screen::Tasks(_), "Tareas") => true,
+        (Screen::Validation(_), "Validación") => true,
+        (Screen::Audit(_), "Auditoría") => true,
+        (Screen::Deployment(_), "Implementación") => true,
         _ => false,
     }
 }
@@ -108,6 +170,13 @@ fn step_item<'a>(label: &'a str, active: bool, msg: Message) -> button::Button<'
             ..Default::default()
         })
         .padding([6, 16])
+}
+
+fn section_label<'a>(label: &'a str) -> Element<'a, Message> {
+    container(text(label).size(10).color(MUTED_COLOR))
+        .width(Length::Fill)
+        .padding([4, 8])
+        .into()
 }
 
 fn divider<'a>() -> Element<'a, Message> {

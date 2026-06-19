@@ -12,4 +12,11 @@ pub enum Screen {
     TddPlan(ProjectId),
     FormalSpec(ProjectId),
     AiSettings,
+    Team(ProjectId),
+    Analysis(ProjectId),
+    Design(ProjectId),
+    Tasks(ProjectId),
+    Validation(ProjectId),
+    Audit(ProjectId),
+    Deployment(ProjectId),
 }

@@ -4,6 +4,7 @@ use iced::{
 };
 
 use crate::ui::{
+    components::help_panel::help_panel,
     message::{AiProviderType, Message},
     theme::{CONTENT_BG, ERROR_COLOR, HINT_COLOR, MUTED_COLOR, SUCCESS_COLOR},
 };
@@ -21,6 +22,17 @@ pub fn ai_settings_screen<'a>(
     ai_error: Option<&'a str>,
 ) -> Element<'a, Message> {
     let heading = text("⚙ Ajustes IA").size(22);
+
+    let guide = help_panel(
+        "Proveedores de IA disponibles",
+        &[
+            "Claude — API de Anthropic. Obtén tu clave en console.anthropic.com.",
+            "MiniMax — Alternativa económica. API key en platform.minimaxi.com.",
+            "Ollama — IA local sin costo. Requiere Ollama corriendo en localhost:11434.",
+            "La clave API solo se guarda en memoria y se pierde al cerrar la aplicación.",
+            "Sin proveedor configurado, los botones ✨ aparecen pero no realizan llamadas.",
+        ],
+    );
 
     let description = text(
         "Configura el proveedor de inteligencia artificial. \
@@ -175,6 +187,7 @@ Obtén tu API key en platform.minimaxi.com"
 
     let content = column![
         heading,
+        guide,
         description,
         provider_row,
         claude_section,

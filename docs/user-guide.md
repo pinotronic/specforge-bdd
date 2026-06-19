@@ -89,6 +89,151 @@ Presiona **Generar vista previa Z** y luego **Exportar ESPECIFICACION_FORMAL_Z.m
 
 ---
 
+## Ciclo de vida completo (SDLC)
+
+La sección **Proceso** en la barra lateral cubre las etapas posteriores a la especificación.
+
+### Equipo
+
+Registra los integrantes del proyecto antes de generar el backlog.
+
+| Campo | Descripción |
+|-------|-------------|
+| Nombre | Nombre completo del integrante |
+| Rol | ProductOwner, Analista de Negocio, Arquitecto, Desarrollador Backend/Frontend/Full Stack, Tester, DevOps, Auditor de Seguridad, Tech Lead |
+| Email | Opcional — referencia de contacto |
+
+Los integrantes registrados se usan para asignar tareas automáticamente según su rol.
+
+### Análisis
+
+Registra dos tipos de artefactos:
+
+**Requisitos no funcionales (RNF):**
+- Categoría: Rendimiento, Seguridad, Usabilidad, Confiabilidad, Escalabilidad, Mantenibilidad
+- Descripción y criterio de aceptación medible
+
+**Ítems de riesgo:**
+- Probabilidad e impacto: Bajo, Medio, Alto, Crítico
+- Puntuación = probabilidad × impacto (1–16)
+- Plan de mitigación
+
+### Diseño
+
+Presiona **Analizar proyecto** para obtener:
+- **Patrones de diseño sugeridos**: el sistema identifica hasta 8 patrones relevantes (Repository, Factory, Strategy, Observer, CQRS, etc.) basándose en palabras clave en funcionalidades y reglas.
+- **Revisión SOLID**: checklist de los 5 principios aplicados al contenido del proyecto.
+
+Ambos documentos pueden exportarse como `.md`.
+
+---
+
+## Backlog interactivo de tareas
+
+La pantalla **Tareas** convierte el proyecto en un backlog de acción inmediata.
+
+### Sembrar el backlog
+
+Presiona **Sembrar backlog inicial** para generar automáticamente tareas organizadas por etapa SDLC y rol. Las tareas se asignan al integrante del equipo cuyo rol coincida. El botón se desactiva automáticamente una vez que existen tareas, evitando duplicados.
+
+Se generan tareas para las 9 etapas: Toma de requisitos → Análisis → Diseño → Especificación → Creación de pruebas → Codificación → Validación → Auditoría → Implementación.
+
+### Gestión del estado
+
+Cada tarea muestra una pastilla de prioridad y un botón de estado. Al hacer clic en el estado la tarea avanza al siguiente:
+
+```
+Pendiente → En progreso → Hecho → Bloqueado → Pendiente
+```
+
+El cambio se persiste inmediatamente en la base de datos.
+
+### Filtros
+
+| Filtro | Opciones |
+|--------|----------|
+| Etapa | Todas + las 9 etapas SDLC |
+| Estado | Todos + Pendiente / En progreso / Hecho / Bloqueado |
+
+Los filtros son independientes y se combinan: puedes ver solo las tareas "En progreso" de la etapa "Codificación".
+
+### Estadísticas
+
+La barra superior muestra en tiempo real:
+`Total · Pendientes · En progreso · Hechas · Bloqueadas`
+
+### Exportar a JSON
+
+Presiona **Exportar JSON** para generar `<proyecto>_BACKLOG.json`. El formato es compatible con herramientas de importación de Jira, Linear y GitHub Projects.
+
+```json
+[
+  {
+    "id": "uuid",
+    "title": "Implementar lógica de negocio para 3 funcionalidad(es)",
+    "stage": "Codificación",
+    "priority": "Crítica",
+    "status": "En progreso",
+    "assignee": "Ana García"
+  }
+]
+```
+
+---
+
+## Validación, Auditoría e Implementación
+
+### Validación
+
+Muestra un resumen de todos los artefactos registrados (actores, funcionalidades, reglas, RNF, riesgos) con un checklist de criterios de completitud. Exporta un informe `_VALIDACION.md`.
+
+### Auditoría
+
+Genera una revisión SOLID enfocada en el código y la arquitectura. Exporta `_REVISION_SOLID.md`.
+
+### Implementación
+
+Punto de empaquetado final: exporta en un solo paso el archivo `.feature`, el plan TDD y los documentos de especificación.
+
+---
+
+## Asistente IA (opcional)
+
+SpecForge BDD puede conectarse a un proveedor de inteligencia artificial para sugerir estructura,
+detectar ambigüedades y proponer escenarios adicionales. La IA es completamente opcional; todas las
+funciones del flujo principal funcionan sin ella.
+
+### Acceder a los ajustes
+
+Presiona **⚙ IA** en la barra lateral para abrir la pantalla de ajustes.
+
+### Proveedores disponibles
+
+| Proveedor | Tipo | Requisito |
+|-----------|------|-----------|
+| Claude (Anthropic) | Nube | API key de `console.anthropic.com` |
+| MiniMax M3 | Nube | API key de `platform.minimaxi.com` |
+| Ollama | Local | Ollama corriendo en `localhost:11434` |
+
+**Modelos sugeridos para Claude:** `claude-haiku-4-5-20251001` (rápido) o `claude-sonnet-4-6`
+(mayor calidad).
+
+### Seguridad
+
+La clave API solo se guarda en memoria durante la sesión. Al cerrar la aplicación se descarta.
+No se persiste en la base de datos ni en archivos del sistema.
+
+### Funciones IA disponibles
+
+| Botón | Pantalla | Descripción |
+|-------|----------|-------------|
+| ✨ Sugerir estructura | Información del proyecto | Propone actores y funcionalidades según el objetivo |
+| ✨ Revisar ambigüedad | Reglas de negocio | Detecta términos vagos en las reglas |
+| ✨ Sugerir escenarios | Escenarios | Propone casos Gherkin que pueden faltar |
+| ✨ Revisar coherencia | Escenarios | Verifica que los escenarios sean consistentes entre sí |
+
+---
+
 ## Tema claro / oscuro
 
 Presiona el botón **☀** o **🌙** en la esquina superior derecha de la topbar para cambiar el tema.
@@ -106,6 +251,10 @@ Los archivos se guardan en:
 | `<proyecto>.feature` | Escenarios Gherkin válidos |
 | `<proyecto>_PLAN_TDD.md` | Plan de pruebas TDD |
 | `<proyecto>_ESPECIFICACION_FORMAL_Z.md` | Especificación formal Z |
+| `<proyecto>_PATRONES_DISEÑO.md` | Patrones de diseño sugeridos |
+| `<proyecto>_REVISION_SOLID.md` | Checklist SOLID |
+| `<proyecto>_VALIDACION.md` | Informe de validación |
+| `<proyecto>_BACKLOG.json` | Backlog de tareas para Jira/Linear/GitHub |
 
 ---
 

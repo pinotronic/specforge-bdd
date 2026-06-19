@@ -183,6 +183,149 @@ impl fmt::Display for SchemaKind {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TeamRole {
+    ProductOwner,
+    BusinessAnalyst,
+    Architect,
+    BackendDeveloper,
+    FrontendDeveloper,
+    FullStackDeveloper,
+    Tester,
+    DevOps,
+    SecurityAuditor,
+    TechLead,
+}
+
+impl fmt::Display for TeamRole {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::ProductOwner => write!(f, "Product Owner"),
+            Self::BusinessAnalyst => write!(f, "Analista de Negocio"),
+            Self::Architect => write!(f, "Arquitecto"),
+            Self::BackendDeveloper => write!(f, "Desarrollador Backend"),
+            Self::FrontendDeveloper => write!(f, "Desarrollador Frontend"),
+            Self::FullStackDeveloper => write!(f, "Desarrollador Full Stack"),
+            Self::Tester => write!(f, "Tester"),
+            Self::DevOps => write!(f, "DevOps"),
+            Self::SecurityAuditor => write!(f, "Auditor de Seguridad"),
+            Self::TechLead => write!(f, "Tech Lead"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SdlcStage {
+    Requirements,
+    Analysis,
+    Design,
+    Specification,
+    TestCreation,
+    Coding,
+    Validation,
+    Audit,
+    Implementation,
+}
+
+impl fmt::Display for SdlcStage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Requirements => write!(f, "Toma de requisitos"),
+            Self::Analysis => write!(f, "Análisis"),
+            Self::Design => write!(f, "Diseño"),
+            Self::Specification => write!(f, "Especificación"),
+            Self::TestCreation => write!(f, "Creación de pruebas"),
+            Self::Coding => write!(f, "Codificación"),
+            Self::Validation => write!(f, "Validación"),
+            Self::Audit => write!(f, "Auditoría"),
+            Self::Implementation => write!(f, "Implementación"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum TaskPriority {
+    Critical,
+    High,
+    #[default]
+    Medium,
+    Low,
+}
+
+impl fmt::Display for TaskPriority {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Critical => write!(f, "Crítica"),
+            Self::High => write!(f, "Alta"),
+            Self::Medium => write!(f, "Media"),
+            Self::Low => write!(f, "Baja"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum TaskStatus {
+    #[default]
+    Pending,
+    InProgress,
+    Done,
+    Blocked,
+}
+
+impl fmt::Display for TaskStatus {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Pending => write!(f, "Pendiente"),
+            Self::InProgress => write!(f, "En progreso"),
+            Self::Done => write!(f, "Hecho"),
+            Self::Blocked => write!(f, "Bloqueado"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum NfCategory {
+    Performance,
+    Security,
+    Usability,
+    Reliability,
+    Scalability,
+    Maintainability,
+}
+
+impl fmt::Display for NfCategory {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Performance => write!(f, "Rendimiento"),
+            Self::Security => write!(f, "Seguridad"),
+            Self::Usability => write!(f, "Usabilidad"),
+            Self::Reliability => write!(f, "Fiabilidad"),
+            Self::Scalability => write!(f, "Escalabilidad"),
+            Self::Maintainability => write!(f, "Mantenibilidad"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum RiskLevel {
+    Low,
+    #[default]
+    Medium,
+    High,
+    Critical,
+}
+
+impl fmt::Display for RiskLevel {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Low => write!(f, "Bajo"),
+            Self::Medium => write!(f, "Medio"),
+            Self::High => write!(f, "Alto"),
+            Self::Critical => write!(f, "Crítico"),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

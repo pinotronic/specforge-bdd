@@ -10,6 +10,7 @@ use specforge_bdd::domain::{
 };
 
 use crate::ui::{
+    components::help_panel::help_panel,
     message::Message,
     theme::{CONTENT_BG, WARNING_COLOR},
 };
@@ -45,6 +46,17 @@ pub fn formal_spec_screen<'a>(
     export_result: Option<&'a str>,
 ) -> Element<'a, Message> {
     let heading = text("Especificación Formal Z").size(22);
+
+    let guide = help_panel(
+        "Especificación Formal Z — ¿Por qué usarla?",
+        &[
+            "La notación Z describe el estado del sistema con matemática formal.",
+            "Estado / Tipos: variables que el sistema mantiene, ej. 'citasActivas : ℙ CITA'.",
+            "Invariante: condición que siempre debe cumplirse, ej. '∀ c1,c2 • fechas distintas'.",
+            "Operación: acción que modifica el estado, con precondiciones y poscondiciones.",
+            "Solo disponible para reglas marcadas con el botón Z en la pantalla de Reglas.",
+        ],
+    );
 
     let description =
         text("Captura estados, invariantes y operaciones para reglas marcadas como formales.")
@@ -288,6 +300,7 @@ pub fn formal_spec_screen<'a>(
 
     let content = column![
         heading,
+        guide,
         description,
         schemas_widget,
         form,

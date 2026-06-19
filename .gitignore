@@ -1,6 +1,63 @@
+# Rust / Cargo
 /target
-Cargo.lock
+**/*.rs.bk
+*.pdb
+
+# NOTA: Cargo.lock SÍ se commitea en aplicaciones (binarios)
+# Solo se ignora en librerías. Este proyecto es [[bin]] => commit.
+
+
+# Entornos y configuración local
+.env
+.env.local
+*.local.toml
+config.local.json
+config/*.local.json
+secrets.toml
+
+# SQLite (base de datos de la app, regenerable con migrations/)
 *.db
 *.db-shm
 *.db-wal
-.env
+*.sqlite
+*.sqlite3
+*.db-journal
+
+# Logs
+*.log
+logs/
+*.log.*
+
+# Backups y archivos temporales
+*.bak
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editores / IDEs
+.idea/
+.vscode/
+*.iml
+*.sublime-project
+*.sublime-workspace
+
+# Cobertura de tests
+/target/coverage/
+/coverage/
+*.lcov
+tarpaulin-report.html
+
+# Archivos del sistema Windows
+$RECYCLE.BIN/
+*.lnk
+
+# Builds de CI (artefactos)
+/dist/
+/build/
+*.exe
+*.dll
+*.so
+*.dylib

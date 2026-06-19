@@ -5,12 +5,26 @@ use iced::{
 
 use specforge_bdd::domain::project::ProjectSummary;
 
-use crate::ui::{components::empty_state::empty_state, message::Message, theme::CONTENT_BG};
+use crate::ui::{
+    components::{empty_state::empty_state, help_panel::help_panel},
+    message::Message,
+    theme::CONTENT_BG,
+};
 
 pub fn home_screen<'a>(
     projects: &'a [ProjectSummary],
     deleting: Option<&specforge_bdd::domain::ids::ProjectId>,
 ) -> Element<'a, Message> {
+    let guide = help_panel(
+        "¿Cómo empezar?",
+        &[
+            "1. Crea un nuevo proyecto con el botón '+ Nuevo proyecto'.",
+            "2. Elige el nivel: Básico (BDD), Intermedio (BDD + TDD) o Formal (BDD + TDD + Z).",
+            "3. Sigue el flujo guiado: Información → Actores → Funcionalidades → Reglas → Escenarios.",
+            "Los proyectos se guardan automáticamente en tu equipo.",
+        ],
+    );
+
     let header = row![
         text("Proyectos recientes").size(22),
         iced::widget::Space::new().width(iced::Length::Fill),
@@ -35,9 +49,9 @@ pub fn home_screen<'a>(
             .into()
     };
 
-    let content = column![header, project_list]
+    let content = column![guide, header, project_list]
         .padding(24)
-        .spacing(0)
+        .spacing(16)
         .width(Length::Fill)
         .height(Length::Fill);
 

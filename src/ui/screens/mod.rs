@@ -1,5 +1,9 @@
 pub mod actors;
 pub mod ai_settings;
+pub mod analysis;
+pub mod audit;
+pub mod deployment;
+pub mod design_patterns;
 pub mod features;
 pub mod formal_spec;
 pub mod home;
@@ -7,4 +11,7 @@ pub mod project_detail;
 pub mod project_form;
 pub mod rules;
 pub mod scenarios;
+pub mod tasks;
 pub mod tdd_plan;
+pub mod team;
+pub mod validation_checklist;

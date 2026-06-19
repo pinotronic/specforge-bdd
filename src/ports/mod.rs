@@ -5,4 +5,8 @@ pub mod export_service;
 pub mod feature_repository;
 pub mod formal_schema_repository;
 pub mod id_generator;
+pub mod nf_requirement_repository;
 pub mod project_repository;
+pub mod risk_item_repository;
+pub mod task_repository;
+pub mod team_member_repository;

@@ -5,7 +5,7 @@ use iced::{
 
 use specforge_bdd::domain::ids::ProjectId;
 
-use crate::ui::{message::Message, theme::CONTENT_BG};
+use crate::ui::{components::help_panel::help_panel, message::Message, theme::CONTENT_BG};
 
 pub fn tdd_plan_screen<'a>(
     project_id: &'a ProjectId,
@@ -13,6 +13,17 @@ pub fn tdd_plan_screen<'a>(
     export_result: Option<&'a str>,
 ) -> Element<'a, Message> {
     let heading = text("Plan TDD").size(22);
+
+    let guide = help_panel(
+        "Paso 6 de 6 — ¿Qué es el Plan TDD?",
+        &[
+            "El plan TDD lista los casos de prueba que debes implementar antes de escribir código.",
+            "Por cada regla de negocio se generan dos casos:",
+            "• Caso aceptado — verifica que la regla se cumple en condiciones normales.",
+            "• Caso rechazado — verifica que el sistema rechaza datos que violan la regla.",
+            "Exporta PLAN_TDD.md y úsalo como guía durante el desarrollo.",
+        ],
+    );
 
     let description = text(
         "Casos de prueba sugeridos derivados de las reglas de negocio. \
@@ -81,6 +92,7 @@ pub fn tdd_plan_screen<'a>(
 
     let content = column![
         heading,
+        guide,
         description,
         generate_btn,
         preview_widget,

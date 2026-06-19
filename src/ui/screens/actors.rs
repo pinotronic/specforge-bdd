@@ -6,7 +6,7 @@ use iced::{
 use specforge_bdd::domain::{actor::Actor, enums::ActorKind, ids::ProjectId};
 
 use crate::ui::{
-    components::empty_state::empty_state,
+    components::{empty_state::empty_state, help_panel::help_panel},
     message::Message,
     theme::{CONTENT_BG, ERROR_COLOR},
 };
@@ -20,6 +20,17 @@ pub fn actors_screen<'a>(
     error: Option<&'a str>,
 ) -> Element<'a, Message> {
     let heading = text("Actores del sistema").size(22);
+
+    let guide = help_panel(
+        "Paso 2 de 6 — ¿Qué es un actor?",
+        &[
+            "Un actor es quien interactúa con el sistema. Puede ser:",
+            "• Persona — usuario humano (ej. Recepcionista, Gerente, Técnico)",
+            "• Sistema externo — API o servicio de terceros (ej. Pasarela de pagos)",
+            "• Proceso automático — tarea programada (ej. Envío de reportes nocturnos)",
+            "Agrega todos los actores que tengan algún rol en el sistema.",
+        ],
+    );
 
     let actor_list: Element<'a, Message> = if actors.is_empty() {
         empty_state(
@@ -101,7 +112,7 @@ pub fn actors_screen<'a>(
     ]
     .align_y(iced::Alignment::Center);
 
-    let content = column![heading, actor_list, form, error_widget, add_btn, nav]
+    let content = column![heading, guide, actor_list, form, error_widget, add_btn, nav]
         .spacing(20)
         .padding(32)
         .max_width(700);

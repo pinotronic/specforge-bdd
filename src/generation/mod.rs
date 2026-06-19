@@ -1,10 +1,13 @@
 pub mod bdd_markdown_generator;
+pub mod design_pattern_suggester;
 pub mod export_data;
 pub mod feature_file_generator;
 pub mod formal_z_generator;
 pub mod json_backup_generator;
 pub mod readme_generator;
 pub mod requirements_generator;
+pub mod solid_review_generator;
+pub mod task_list_generator;
 pub mod tdd_from_rules_generator;
 pub mod tdd_plan_generator;
 pub mod traceability_generator;

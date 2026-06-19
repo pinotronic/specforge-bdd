@@ -4,4 +4,8 @@ pub mod sqlite_actor_repository;
 pub mod sqlite_business_rule_repository;
 pub mod sqlite_feature_repository;
 pub mod sqlite_formal_schema_repository;
+pub mod sqlite_nf_requirement_repository;
 pub mod sqlite_project_repository;
+pub mod sqlite_risk_item_repository;
+pub mod sqlite_task_repository;
+pub mod sqlite_team_member_repository;

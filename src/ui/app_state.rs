@@ -7,35 +7,54 @@ use specforge_bdd::{
     domain::{
         actor::Actor,
         business_rule::BusinessRule,
-        enums::{ActorKind, SchemaKind, SpecificationLevel},
+        enums::{
+            ActorKind, NfCategory, RiskLevel, SchemaKind, SpecificationLevel, TaskPriority,
+            TaskStatus, TeamRole,
+        },
         feature::Feature,
         formal_schema::FormalSchema,
-        ids::{ActorId, BusinessRuleId, FeatureId, FormalSchemaId, ProjectId},
+        ids::{
+            ActorId, BusinessRuleId, FeatureId, FormalSchemaId, NfRequirementId, ProjectId,
+            RiskItemId, TaskId, TeamMemberId,
+        },
+        nf_requirement::NfRequirement,
         project::{Project, ProjectSummary},
+        risk_item::RiskItem,
+        task::Task as DomainTask,
+        team_member::TeamMember,
     },
     generation::{
+        design_pattern_suggester,
         formal_z_generator::{FormalZGenerator, FormalZRuleInput},
+        solid_review_generator::{self, SolidReviewInput},
+        task_list_generator::seed_tasks,
         tdd_from_rules_generator::{TddFromRulesGenerator, TddRuleInput},
         utils::normalize_filename,
     },
     infrastructure::{
         ai::assistant::{
-            AiAssistant, AmbiguityInput, CoherenceInput, ScenarioSuggestionInput,
-            StructureSuggestionInput,
+            AiAssistant, AmbiguityInput, CoherenceInput, FeatureTitleSuggestionInput,
+            RuleImprovementInput, ScenarioSuggestionInput, StructureSuggestionInput,
         },
         database::{
             connection, migrations, sqlite_actor_repository::SqliteActorRepository,
             sqlite_business_rule_repository::SqliteBusinessRuleRepository,
             sqlite_feature_repository::SqliteFeatureRepository,
             sqlite_formal_schema_repository::SqliteFormalSchemaRepository,
+            sqlite_nf_requirement_repository::SqliteNfRequirementRepository,
             sqlite_project_repository::SqliteProjectRepository,
+            sqlite_risk_item_repository::SqliteRiskItemRepository,
+            sqlite_task_repository::SqliteTaskRepository,
+            sqlite_team_member_repository::SqliteTeamMemberRepository,
         },
     },
     interview::flow_engine::{FlowEngine, ProjectFlowState},
     ports::{
         actor_repository::ActorRepository, business_rule_repository::BusinessRuleRepository,
         feature_repository::FeatureRepository, formal_schema_repository::FormalSchemaRepository,
-        project_repository::ProjectRepository,
+        nf_requirement_repository::NfRequirementRepository, project_repository::ProjectRepository,
+        risk_item_repository::RiskItemRepository, task_repository::TaskRepository,
+        team_member_repository::TeamMemberRepository,
     },
 };
 use tracing::error;
@@ -45,11 +64,15 @@ use crate::ui::{
         sidebar::sidebar,
         topbar::{SaveStatus, topbar},
     },
-    message::{AiProviderType, Message},
+    message::{AiProviderType, Message, StageFilter, StatusFilter},
     navigation::Screen,
     screens::{
         actors::actors_screen,
         ai_settings::ai_settings_screen,
+        analysis::analysis_screen,
+        audit::audit_screen,
+        deployment::deployment_screen,
+        design_patterns::design_patterns_screen,
         features::features_screen,
         formal_spec::{FormalRuleOption, formal_spec_screen},
         home::home_screen,
@@ -57,7 +80,10 @@ use crate::ui::{
         project_form::project_form_screen,
         rules::rules_screen,
         scenarios::scenario_review_screen,
+        tasks::tasks_screen,
         tdd_plan::tdd_plan_screen,
+        team::team_screen,
+        validation_checklist::validation_checklist_screen,
     },
 };
 
@@ -93,6 +119,13 @@ pub struct AppState {
     pub feature_title: String,
     pub feature_error: Option<String>,
 
+    // feature edit (inline, in the list)
+    pub editing_feature: Option<FeatureId>,
+    pub feature_edit_code: String,
+    pub feature_edit_title: String,
+    pub feature_edit_description: String,
+    pub feature_edit_error: Option<String>,
+
     // rules list + form (for current feature)
     pub current_feature: Option<Feature>,
     pub rules: Vec<BusinessRule>,
@@ -117,6 +150,7 @@ pub struct AppState {
     pub ai_suggestion: Option<String>,
     pub ai_suggestion_label: Option<String>,
     pub ai_error: Option<String>,
+    pub ai_rule_suggestion: Option<RuleImprovementSuggestion>,
 
     // scenario preview & export
     pub feature_preview: Option<String>,
@@ -142,12 +176,60 @@ pub struct AppState {
     pub formal_preview: Option<String>,
     pub formal_export_result: Option<String>,
 
+    // team
+    pub team_members: Vec<TeamMember>,
+    pub team_member_name: String,
+    pub team_member_role: TeamRole,
+    pub team_member_email: String,
+    pub team_error: Option<String>,
+
+    // analysis - NF requirements
+    pub nf_requirements: Vec<NfRequirement>,
+    pub nf_desc_draft: String,
+    pub nf_category: NfCategory,
+    pub nf_criteria_draft: String,
+    pub nf_priority: TaskPriority,
+    pub nf_error: Option<String>,
+
+    // analysis - risks
+    pub risk_items: Vec<RiskItem>,
+    pub risk_desc_draft: String,
+    pub risk_probability: RiskLevel,
+    pub risk_impact: RiskLevel,
+    pub risk_mitigation_draft: String,
+    pub risk_error: Option<String>,
+
+    // design
+    pub pattern_preview: Option<String>,
+    pub solid_preview: Option<String>,
+    pub design_export_result: Option<String>,
+
+    // backlog
+    pub tasks: Vec<DomainTask>,
+    pub backlog_stage_filter: StageFilter,
+    pub backlog_status_filter: StatusFilter,
+    pub backlog_json_export_result: Option<String>,
+
+    // validation
+    pub validation_export_result: Option<String>,
+
+    // audit
+    pub audit_preview: Option<String>,
+    pub audit_export_result: Option<String>,
+
+    // deployment
+    pub deployment_export_result: Option<String>,
+
     // repositories (share a single connection)
     repository: SqliteProjectRepository,
     actor_repo: SqliteActorRepository,
     feature_repo: SqliteFeatureRepository,
     rule_repo: SqliteBusinessRuleRepository,
     schema_repo: SqliteFormalSchemaRepository,
+    team_member_repo: SqliteTeamMemberRepository,
+    task_repo: SqliteTaskRepository,
+    nf_requirement_repo: SqliteNfRequirementRepository,
+    risk_item_repo: SqliteRiskItemRepository,
 }
 
 impl Default for AppState {
@@ -162,6 +244,10 @@ impl Default for AppState {
         let feature_repo = SqliteFeatureRepository::new(conn.clone());
         let rule_repo = SqliteBusinessRuleRepository::new(conn.clone());
         let schema_repo = SqliteFormalSchemaRepository::new(conn.clone());
+        let team_member_repo = SqliteTeamMemberRepository::new(conn.clone());
+        let task_repo = SqliteTaskRepository::new(conn.clone());
+        let nf_requirement_repo = SqliteNfRequirementRepository::new(conn.clone());
+        let risk_item_repo = SqliteRiskItemRepository::new(conn.clone());
         let projects = repository.list_recent(50).unwrap_or_default();
 
         Self {
@@ -183,6 +269,11 @@ impl Default for AppState {
             feature_code: String::new(),
             feature_title: String::new(),
             feature_error: None,
+            editing_feature: None,
+            feature_edit_code: String::new(),
+            feature_edit_title: String::new(),
+            feature_edit_description: String::new(),
+            feature_edit_error: None,
             current_feature: None,
             rules: Vec::new(),
             rule_code: String::new(),
@@ -215,6 +306,7 @@ impl Default for AppState {
             ai_suggestion: None,
             ai_suggestion_label: None,
             ai_error: None,
+            ai_rule_suggestion: None,
             feature_preview: None,
             export_result: None,
             tdd_preview: None,
@@ -233,11 +325,43 @@ impl Default for AppState {
             schema_error: None,
             formal_preview: None,
             formal_export_result: None,
+            team_members: Vec::new(),
+            team_member_name: String::new(),
+            team_member_role: TeamRole::ProductOwner,
+            team_member_email: String::new(),
+            team_error: None,
+            nf_requirements: Vec::new(),
+            nf_desc_draft: String::new(),
+            nf_category: NfCategory::Performance,
+            nf_criteria_draft: String::new(),
+            nf_priority: TaskPriority::Medium,
+            nf_error: None,
+            risk_items: Vec::new(),
+            risk_desc_draft: String::new(),
+            risk_probability: RiskLevel::Medium,
+            risk_impact: RiskLevel::Medium,
+            risk_mitigation_draft: String::new(),
+            risk_error: None,
+            pattern_preview: None,
+            solid_preview: None,
+            design_export_result: None,
+            tasks: Vec::new(),
+            backlog_stage_filter: StageFilter::All,
+            backlog_status_filter: StatusFilter::All,
+            backlog_json_export_result: None,
+            validation_export_result: None,
+            audit_preview: None,
+            audit_export_result: None,
+            deployment_export_result: None,
             repository,
             actor_repo,
             feature_repo,
             rule_repo,
             schema_repo,
+            team_member_repo,
+            task_repo,
+            nf_requirement_repo,
+            risk_item_repo,
         }
     }
 }
@@ -466,10 +590,106 @@ impl AppState {
                 if let Err(e) = self.feature_repo.delete(&feature_id) {
                     error!("Error deleting feature: {e}");
                 }
+                if self.editing_feature.as_ref() == Some(&feature_id) {
+                    self.cancel_feature_edit();
+                }
                 self.features = self
                     .feature_repo
                     .list_by_project(&project_id)
                     .unwrap_or_default();
+            }
+            Message::MoveFeatureUp(feature_id, project_id) => {
+                self.move_feature(&feature_id, &project_id, MoveDirection::Up);
+            }
+            Message::MoveFeatureDown(feature_id, project_id) => {
+                self.move_feature(&feature_id, &project_id, MoveDirection::Down);
+            }
+            Message::StartEditFeature(feature_id, project_id) => {
+                if let Some(f) = self
+                    .features
+                    .iter()
+                    .find(|f| f.id() == &feature_id)
+                    .cloned()
+                {
+                    self.feature_edit_code = f.code().to_owned();
+                    self.feature_edit_title = f.title().to_owned();
+                    self.feature_edit_description = f.description().to_owned();
+                    self.feature_edit_error = None;
+                    self.editing_feature = Some(feature_id);
+                } else {
+                    // Lazy load if the list is empty (we navigated straight here).
+                    self.features = self
+                        .feature_repo
+                        .list_by_project(&project_id)
+                        .unwrap_or_default();
+                    if let Some(f) = self
+                        .features
+                        .iter()
+                        .find(|f| f.id() == &feature_id)
+                        .cloned()
+                    {
+                        self.feature_edit_code = f.code().to_owned();
+                        self.feature_edit_title = f.title().to_owned();
+                        self.feature_edit_description = f.description().to_owned();
+                        self.feature_edit_error = None;
+                        self.editing_feature = Some(feature_id);
+                    }
+                }
+            }
+            Message::EditFeatureCodeChanged(s) => {
+                self.feature_edit_code = s;
+                self.feature_edit_error = None;
+            }
+            Message::EditFeatureTitleChanged(s) => {
+                self.feature_edit_title = s;
+                self.feature_edit_error = None;
+            }
+            Message::EditFeatureDescriptionChanged(s) => {
+                self.feature_edit_description = s;
+                self.feature_edit_error = None;
+            }
+            Message::SaveFeatureEdit(project_id) => {
+                let Some(feature_id) = self.editing_feature.clone() else {
+                    return Task::none();
+                };
+                let now = Utc::now();
+                let Some(feature) = self
+                    .features
+                    .iter()
+                    .find(|f| f.id() == &feature_id)
+                    .cloned()
+                else {
+                    self.feature_edit_error = Some("Funcionalidad no encontrada.".to_owned());
+                    return Task::none();
+                };
+                let mut updated = feature;
+                if let Err(e) = updated.update_code(&self.feature_edit_code, now) {
+                    self.feature_edit_error = Some(e.to_string());
+                    return Task::none();
+                }
+                if let Err(e) = updated.update_title(&self.feature_edit_title, now) {
+                    self.feature_edit_error = Some(e.to_string());
+                    return Task::none();
+                }
+                updated.update_description(&self.feature_edit_description, now);
+                match self.feature_repo.update(&updated) {
+                    Ok(()) => {
+                        self.features = self
+                            .feature_repo
+                            .list_by_project(&project_id)
+                            .unwrap_or_default();
+                        self.cancel_feature_edit();
+                        self.save_status = SaveStatus::Saved;
+                    }
+                    Err(e) => {
+                        // The most likely cause is the unique (project_id, code)
+                        // constraint when the user types a duplicate code.
+                        self.feature_edit_error = Some(format!("No se pudo guardar: {e}"));
+                    }
+                }
+            }
+            Message::CancelFeatureEdit => {
+                self.cancel_feature_edit();
             }
 
             // ── rules ─────────────────────────────────────────────────────
@@ -748,6 +968,12 @@ impl AppState {
                 self.ai_suggestion = Some(text);
                 self.ai_error = None;
             }
+            Message::AiRuleImprovementReady(text) => {
+                self.ai_loading = false;
+                self.ai_rule_suggestion = Some(parse_rule_improvement(&text));
+                self.ai_suggestion = Some(text);
+                self.ai_error = None;
+            }
             Message::AiError(msg) => {
                 self.ai_loading = false;
                 self.ai_error = Some(msg);
@@ -819,8 +1045,673 @@ impl AppState {
                     }
                 });
             }
+            Message::AiSuggestFeatureTitle(_project_id) => {
+                if self.ai_loading {
+                    return Task::none();
+                }
+                let input = FeatureTitleSuggestionInput {
+                    feature_code: self.feature_code.clone(),
+                    current_title: self.feature_title.clone(),
+                    project_name: self
+                        .current_project
+                        .as_ref()
+                        .map(|p| p.name().to_owned())
+                        .unwrap_or_default(),
+                    project_objective: self
+                        .current_project
+                        .as_ref()
+                        .map(|p| p.objective().to_owned())
+                        .unwrap_or_default(),
+                    existing_features: self
+                        .features
+                        .iter()
+                        .map(|f| format!("{}: {}", f.code(), f.title()))
+                        .collect(),
+                };
+                let assistant = self.ai_assistant.clone();
+                self.ai_loading = true;
+                self.ai_suggestion = None;
+                self.ai_suggestion_label =
+                    Some("Sugerencia de título para funcionalidad".to_owned());
+                self.ai_error = None;
+                return Task::future(async move {
+                    match assistant.suggest_feature_title(input).await {
+                        Ok(t) => Message::AiSuggestionReady(t),
+                        Err(e) => Message::AiError(e),
+                    }
+                });
+            }
+            Message::AiApplyFeatureTitleSuggestion(text) => {
+                let cleaned = text.trim().to_owned();
+                if !cleaned.is_empty() {
+                    self.feature_title = cleaned;
+                }
+                self.ai_suggestion = None;
+                self.ai_suggestion_label = None;
+            }
+            Message::AiSuggestRuleImprovement(_project_id, _feature_id) => {
+                if self.ai_loading {
+                    return Task::none();
+                }
+                let current_feature = self.current_feature.clone();
+                let (feature_code, feature_title) = current_feature
+                    .as_ref()
+                    .map(|f| (f.code().to_owned(), f.title().to_owned()))
+                    .unwrap_or_default();
+                let existing_rules: Vec<String> = self
+                    .rules
+                    .iter()
+                    .map(|r| format!("{}: {}", r.code(), r.title()))
+                    .collect();
+                let input = RuleImprovementInput {
+                    rule_code: self.rule_code.clone(),
+                    current_title: self.rule_title.clone(),
+                    current_description: self.rule_desc.clone(),
+                    feature_code: feature_code.clone(),
+                    feature_title: feature_title.clone(),
+                    project_name: self
+                        .current_project
+                        .as_ref()
+                        .map(|p| p.name().to_owned())
+                        .unwrap_or_default(),
+                    project_objective: self
+                        .current_project
+                        .as_ref()
+                        .map(|p| p.objective().to_owned())
+                        .unwrap_or_default(),
+                    existing_rules,
+                };
+                let assistant = self.ai_assistant.clone();
+                self.ai_loading = true;
+                self.ai_rule_suggestion = None;
+                self.ai_error = None;
+                // Hint to the user which feature/rule this targets.
+                self.ai_suggestion_label = Some(format!(
+                    "Mejorar regla {} ({}): {}",
+                    feature_code, feature_title, self.rule_code
+                ));
+                return Task::future(async move {
+                    match assistant.suggest_rule_improvement(input).await {
+                        Ok(t) => Message::AiRuleImprovementReady(t),
+                        Err(e) => Message::AiError(e),
+                    }
+                });
+            }
+            Message::AiApplyRuleImprovement { title, description } => {
+                if !title.trim().is_empty() {
+                    self.rule_title = title;
+                }
+                if !description.trim().is_empty() {
+                    self.rule_desc = description;
+                }
+                self.ai_rule_suggestion = None;
+                self.ai_suggestion = None;
+                self.ai_suggestion_label = None;
+                self.ai_error = None;
+            }
+
+            // ── team ──────────────────────────────────────────────────────
+            Message::GoToTeam(id) => {
+                self.team_members = self
+                    .team_member_repo
+                    .list_by_project(&id)
+                    .unwrap_or_default();
+                self.team_member_name.clear();
+                self.team_member_role = TeamRole::ProductOwner;
+                self.team_member_email.clear();
+                self.team_error = None;
+                self.screen = Screen::Team(id);
+            }
+            Message::TeamMemberNameChanged(s) => {
+                self.team_member_name = s;
+                self.team_error = None;
+            }
+            Message::TeamMemberRoleChanged(r) => {
+                self.team_member_role = r;
+            }
+            Message::TeamMemberEmailChanged(s) => {
+                self.team_member_email = s;
+            }
+            Message::CreateTeamMember(project_id) => {
+                let now = Utc::now();
+                match TeamMember::new(
+                    TeamMemberId::new(),
+                    project_id.clone(),
+                    &self.team_member_name,
+                    self.team_member_role.clone(),
+                    &self.team_member_email,
+                    now,
+                    now,
+                ) {
+                    Ok(member) => match self.team_member_repo.create(&member) {
+                        Ok(()) => {
+                            self.team_members = self
+                                .team_member_repo
+                                .list_by_project(&project_id)
+                                .unwrap_or_default();
+                            self.team_member_name.clear();
+                            self.team_member_email.clear();
+                            self.team_member_role = TeamRole::ProductOwner;
+                            self.save_status = SaveStatus::Saved;
+                        }
+                        Err(e) => {
+                            self.team_error = Some(format!("Error al guardar: {e}"));
+                        }
+                    },
+                    Err(e) => {
+                        self.team_error = Some(e.to_string());
+                    }
+                }
+            }
+            Message::DeleteTeamMember(member_id, project_id) => {
+                if let Err(e) = self.team_member_repo.delete(&member_id) {
+                    error!("Error deleting team member: {e}");
+                }
+                self.team_members = self
+                    .team_member_repo
+                    .list_by_project(&project_id)
+                    .unwrap_or_default();
+            }
+
+            // ── analysis ──────────────────────────────────────────────────
+            Message::GoToAnalysis(id) => {
+                self.nf_requirements = self
+                    .nf_requirement_repo
+                    .list_by_project(&id)
+                    .unwrap_or_default();
+                self.risk_items = self.risk_item_repo.list_by_project(&id).unwrap_or_default();
+                self.nf_desc_draft.clear();
+                self.nf_criteria_draft.clear();
+                self.nf_error = None;
+                self.risk_desc_draft.clear();
+                self.risk_mitigation_draft.clear();
+                self.risk_error = None;
+                self.screen = Screen::Analysis(id);
+            }
+            Message::NfDescChanged(s) => {
+                self.nf_desc_draft = s;
+                self.nf_error = None;
+            }
+            Message::NfCategoryChanged(c) => {
+                self.nf_category = c;
+            }
+            Message::NfCriteriaChanged(s) => {
+                self.nf_criteria_draft = s;
+            }
+            Message::NfPriorityChanged(p) => {
+                self.nf_priority = p;
+            }
+            Message::CreateNfReq(project_id) => {
+                let now = Utc::now();
+                match NfRequirement::new(
+                    NfRequirementId::new(),
+                    project_id.clone(),
+                    self.nf_category.clone(),
+                    &self.nf_desc_draft,
+                    &self.nf_criteria_draft,
+                    self.nf_priority.clone(),
+                    now,
+                    now,
+                ) {
+                    Ok(req) => match self.nf_requirement_repo.create(&req) {
+                        Ok(()) => {
+                            self.nf_requirements = self
+                                .nf_requirement_repo
+                                .list_by_project(&project_id)
+                                .unwrap_or_default();
+                            self.nf_desc_draft.clear();
+                            self.nf_criteria_draft.clear();
+                            self.save_status = SaveStatus::Saved;
+                        }
+                        Err(e) => {
+                            self.nf_error = Some(format!("Error al guardar: {e}"));
+                        }
+                    },
+                    Err(e) => {
+                        self.nf_error = Some(e.to_string());
+                    }
+                }
+            }
+            Message::DeleteNfReq(req_id, project_id) => {
+                if let Err(e) = self.nf_requirement_repo.delete(&req_id) {
+                    error!("Error deleting NF requirement: {e}");
+                }
+                self.nf_requirements = self
+                    .nf_requirement_repo
+                    .list_by_project(&project_id)
+                    .unwrap_or_default();
+            }
+            Message::RiskDescChanged(s) => {
+                self.risk_desc_draft = s;
+                self.risk_error = None;
+            }
+            Message::RiskProbChanged(l) => {
+                self.risk_probability = l;
+            }
+            Message::RiskImpactChanged(l) => {
+                self.risk_impact = l;
+            }
+            Message::RiskMitigationChanged(s) => {
+                self.risk_mitigation_draft = s;
+            }
+            Message::CreateRiskItem(project_id) => {
+                use specforge_bdd::domain::enums::SdlcStage;
+                let now = Utc::now();
+                match RiskItem::new(
+                    RiskItemId::new(),
+                    project_id.clone(),
+                    &self.risk_desc_draft,
+                    self.risk_probability.clone(),
+                    self.risk_impact.clone(),
+                    &self.risk_mitigation_draft,
+                    SdlcStage::Analysis,
+                    now,
+                    now,
+                ) {
+                    Ok(item) => match self.risk_item_repo.create(&item) {
+                        Ok(()) => {
+                            self.risk_items = self
+                                .risk_item_repo
+                                .list_by_project(&project_id)
+                                .unwrap_or_default();
+                            self.risk_desc_draft.clear();
+                            self.risk_mitigation_draft.clear();
+                            self.risk_probability = RiskLevel::Medium;
+                            self.risk_impact = RiskLevel::Medium;
+                            self.save_status = SaveStatus::Saved;
+                        }
+                        Err(e) => {
+                            self.risk_error = Some(format!("Error al guardar: {e}"));
+                        }
+                    },
+                    Err(e) => {
+                        self.risk_error = Some(e.to_string());
+                    }
+                }
+            }
+            Message::DeleteRiskItem(item_id, project_id) => {
+                if let Err(e) = self.risk_item_repo.delete(&item_id) {
+                    error!("Error deleting risk item: {e}");
+                }
+                self.risk_items = self
+                    .risk_item_repo
+                    .list_by_project(&project_id)
+                    .unwrap_or_default();
+            }
+
+            // ── design ────────────────────────────────────────────────────
+            Message::GoToDesign(id) => {
+                self.pattern_preview = None;
+                self.solid_preview = None;
+                self.design_export_result = None;
+                self.screen = Screen::Design(id);
+            }
+            Message::AnalyzePatterns(project_id) => {
+                let features = self
+                    .feature_repo
+                    .list_by_project(&project_id)
+                    .unwrap_or_default();
+                let actors = self
+                    .actor_repo
+                    .list_by_project(&project_id)
+                    .unwrap_or_default();
+                let mut all_rules: Vec<specforge_bdd::domain::business_rule::BusinessRule> =
+                    Vec::new();
+                for f in &features {
+                    let rules = self.rule_repo.list_by_feature(f.id()).unwrap_or_default();
+                    all_rules.extend(rules);
+                }
+                let suggestions =
+                    design_pattern_suggester::suggest_patterns(&features, &all_rules, &actors);
+                let name = self
+                    .current_project
+                    .as_ref()
+                    .map(|p| p.name())
+                    .unwrap_or("Proyecto");
+                self.pattern_preview = Some(design_pattern_suggester::generate_report(
+                    &suggestions,
+                    name,
+                ));
+                let solid_input = SolidReviewInput {
+                    project_name: name,
+                    features: &features,
+                    rules: &all_rules,
+                    actors: &actors,
+                };
+                self.solid_preview =
+                    Some(solid_review_generator::generate_solid_review(&solid_input));
+            }
+            Message::ExportDesignPatterns => {
+                if let Some(preview) = &self.pattern_preview {
+                    let name = self
+                        .current_project
+                        .as_ref()
+                        .map(|p| normalize_filename(p.name()))
+                        .unwrap_or_else(|| "proyecto".to_owned());
+                    let path = resolve_export_path(&format!("{name}_PATRONES_DISEÑO.md"));
+                    match std::fs::write(&path, preview) {
+                        Ok(()) => {
+                            self.design_export_result =
+                                Some(format!("Exportado en {}", path.display()));
+                        }
+                        Err(e) => {
+                            self.design_export_result = Some(format!("Error al exportar: {e}"));
+                        }
+                    }
+                }
+            }
+            Message::ExportSolidReview => {
+                if let Some(preview) = &self.solid_preview {
+                    let name = self
+                        .current_project
+                        .as_ref()
+                        .map(|p| normalize_filename(p.name()))
+                        .unwrap_or_else(|| "proyecto".to_owned());
+                    let path = resolve_export_path(&format!("{name}_REVISION_SOLID.md"));
+                    match std::fs::write(&path, preview) {
+                        Ok(()) => {
+                            self.design_export_result =
+                                Some(format!("Exportado en {}", path.display()));
+                        }
+                        Err(e) => {
+                            self.design_export_result = Some(format!("Error al exportar: {e}"));
+                        }
+                    }
+                }
+            }
+
+            // ── tasks / backlog ────────────────────────────────────────────
+            Message::GoToTasks(id) => {
+                self.tasks = self.task_repo.list_by_project(&id).unwrap_or_default();
+                self.team_members = self
+                    .team_member_repo
+                    .list_by_project(&id)
+                    .unwrap_or_default();
+                self.backlog_stage_filter = StageFilter::All;
+                self.backlog_status_filter = StatusFilter::All;
+                self.backlog_json_export_result = None;
+                self.screen = Screen::Tasks(id);
+            }
+            Message::SeedBacklog(project_id) => {
+                let features = self
+                    .feature_repo
+                    .list_by_project(&project_id)
+                    .unwrap_or_default();
+                let actors = self
+                    .actor_repo
+                    .list_by_project(&project_id)
+                    .unwrap_or_default();
+                let mut all_rules: Vec<specforge_bdd::domain::business_rule::BusinessRule> =
+                    Vec::new();
+                for f in &features {
+                    let rules = self.rule_repo.list_by_feature(f.id()).unwrap_or_default();
+                    all_rules.extend(rules);
+                }
+                let n_features = features.len();
+                let n_actors = actors.len();
+                let n_rules = all_rules.len();
+                let team = self
+                    .team_member_repo
+                    .list_by_project(&project_id)
+                    .unwrap_or_default();
+                let now = Utc::now();
+                for st in seed_tasks(n_features, n_actors, n_rules) {
+                    let assignee_id = team
+                        .iter()
+                        .find(|m| m.role().to_string() == st.role_name)
+                        .map(|m| m.id().clone());
+                    if let Ok(task) = DomainTask::new(
+                        TaskId::new(),
+                        project_id.clone(),
+                        assignee_id,
+                        st.stage,
+                        st.priority,
+                        st.title,
+                        "",
+                        TaskStatus::Pending,
+                        now,
+                        now,
+                    ) {
+                        let _ = self.task_repo.create(&task);
+                    }
+                }
+                self.tasks = self
+                    .task_repo
+                    .list_by_project(&project_id)
+                    .unwrap_or_default();
+                self.team_members = team;
+                self.save_status = SaveStatus::Saved;
+            }
+            Message::UpdateTaskStatus(task_id, status) => {
+                if let Err(e) = self.task_repo.update_status(&task_id, &status) {
+                    error!("Error updating task status: {e}");
+                } else if let Some(t) = self
+                    .tasks
+                    .iter_mut()
+                    .find(|t: &&mut DomainTask| t.id() == &task_id)
+                {
+                    t.set_status(status);
+                }
+            }
+            Message::DeleteTask(task_id, _project_id) => {
+                if let Err(e) = self.task_repo.delete(&task_id) {
+                    error!("Error deleting task: {e}");
+                } else {
+                    self.tasks.retain(|t: &DomainTask| t.id() != &task_id);
+                }
+            }
+            Message::BacklogStageFilterChanged(f) => {
+                self.backlog_stage_filter = f;
+            }
+            Message::BacklogStatusFilterChanged(f) => {
+                self.backlog_status_filter = f;
+            }
+            Message::ExportBacklogJson => {
+                let team = &self.team_members;
+                let mut json = String::from("[\n");
+                let task_count = self.tasks.len();
+                for (i, task) in self.tasks.iter().enumerate() {
+                    let assignee_name = team
+                        .iter()
+                        .find(|m: &&TeamMember| {
+                            task.assignee_id().map(|id| id == m.id()).unwrap_or(false)
+                        })
+                        .map(|m| m.name())
+                        .unwrap_or("Sin asignar");
+                    let comma = if i + 1 < task_count { "," } else { "" };
+                    json.push_str(&format!(
+                        "  {{\n    \"id\": \"{}\",\n    \"title\": \"{}\",\n    \"stage\": \"{}\",\n    \"priority\": \"{}\",\n    \"status\": \"{}\",\n    \"assignee\": \"{}\"\n  }}{}\n",
+                        task.id(),
+                        task.title().replace('"', "\\\""),
+                        task.stage(),
+                        task.priority(),
+                        task.status(),
+                        assignee_name,
+                        comma,
+                    ));
+                }
+                json.push(']');
+                let name = self
+                    .current_project
+                    .as_ref()
+                    .map(|p| normalize_filename(p.name()))
+                    .unwrap_or_else(|| "proyecto".to_owned());
+                let path = resolve_export_path(&format!("{name}_BACKLOG.json"));
+                match std::fs::write(&path, &json) {
+                    Ok(()) => {
+                        self.backlog_json_export_result =
+                            Some(format!("Exportado en {}", path.display()));
+                    }
+                    Err(e) => {
+                        self.backlog_json_export_result = Some(format!("Error al exportar: {e}"));
+                    }
+                }
+            }
+
+            // ── validation ────────────────────────────────────────────────
+            Message::GoToValidation(id) => {
+                self.actors = self.actor_repo.list_by_project(&id).unwrap_or_default();
+                self.features = self.feature_repo.list_by_project(&id).unwrap_or_default();
+                let mut all_rules: Vec<specforge_bdd::domain::business_rule::BusinessRule> =
+                    Vec::new();
+                for f in &self.features.clone() {
+                    let rules = self.rule_repo.list_by_feature(f.id()).unwrap_or_default();
+                    all_rules.extend(rules);
+                }
+                self.rules = all_rules;
+                self.nf_requirements = self
+                    .nf_requirement_repo
+                    .list_by_project(&id)
+                    .unwrap_or_default();
+                self.risk_items = self.risk_item_repo.list_by_project(&id).unwrap_or_default();
+                self.validation_export_result = None;
+                self.screen = Screen::Validation(id);
+            }
+            Message::ExportValidation => {
+                let actors = &self.actors;
+                let features = &self.features;
+                let rules = &self.rules;
+                let nf_reqs = &self.nf_requirements;
+                let risk_items = &self.risk_items;
+                let mut report = String::new();
+                report.push_str("# Informe de Validación\n\n");
+                report.push_str(&format!("- Actores: {}\n", actors.len()));
+                report.push_str(&format!("- Funcionalidades: {}\n", features.len()));
+                report.push_str(&format!("- Reglas: {}\n", rules.len()));
+                report.push_str(&format!("- RNF: {}\n", nf_reqs.len()));
+                report.push_str(&format!("- Riesgos: {}\n", risk_items.len()));
+                let name = self
+                    .current_project
+                    .as_ref()
+                    .map(|p| normalize_filename(p.name()))
+                    .unwrap_or_else(|| "proyecto".to_owned());
+                let path = resolve_export_path(&format!("{name}_VALIDACION.md"));
+                match std::fs::write(&path, &report) {
+                    Ok(()) => {
+                        self.validation_export_result =
+                            Some(format!("Exportado en {}", path.display()));
+                    }
+                    Err(e) => {
+                        self.validation_export_result = Some(format!("Error al exportar: {e}"));
+                    }
+                }
+            }
+
+            // ── audit ─────────────────────────────────────────────────────
+            Message::GoToAudit(id) => {
+                self.audit_preview = None;
+                self.audit_export_result = None;
+                self.screen = Screen::Audit(id);
+            }
+            Message::GenerateSolidReview(project_id) => {
+                let features = self
+                    .feature_repo
+                    .list_by_project(&project_id)
+                    .unwrap_or_default();
+                let actors = self
+                    .actor_repo
+                    .list_by_project(&project_id)
+                    .unwrap_or_default();
+                let mut all_rules: Vec<specforge_bdd::domain::business_rule::BusinessRule> =
+                    Vec::new();
+                for f in &features {
+                    let rules = self.rule_repo.list_by_feature(f.id()).unwrap_or_default();
+                    all_rules.extend(rules);
+                }
+                let name = self
+                    .current_project
+                    .as_ref()
+                    .map(|p| p.name())
+                    .unwrap_or("Proyecto");
+                let input = SolidReviewInput {
+                    project_name: name,
+                    features: &features,
+                    rules: &all_rules,
+                    actors: &actors,
+                };
+                self.audit_preview = Some(solid_review_generator::generate_solid_review(&input));
+            }
+
+            // ── deployment ────────────────────────────────────────────────
+            Message::GoToDeployment(id) => {
+                self.deployment_export_result = None;
+                self.screen = Screen::Deployment(id);
+            }
+            Message::ExportFullPackage => {
+                let name = self
+                    .current_project
+                    .as_ref()
+                    .map(|p| normalize_filename(p.name()))
+                    .unwrap_or_else(|| "proyecto".to_owned());
+                let mut exported: Vec<String> = Vec::new();
+                let mut errors: Vec<String> = Vec::new();
+
+                if let Some(pid) = screen_project_id(&self.screen).cloned() {
+                    // Feature file
+                    let feature_content = self.build_gherkin_preview(&pid);
+                    let path = resolve_export_path(&format!("{name}.feature"));
+                    match std::fs::write(&path, &feature_content) {
+                        Ok(()) => exported.push(path.display().to_string()),
+                        Err(e) => errors.push(format!("{e}")),
+                    }
+                    // TDD plan
+                    let tdd_content = self.build_tdd_preview(&pid);
+                    let path = resolve_export_path(&format!("{name}_PLAN_TDD.md"));
+                    match std::fs::write(&path, &tdd_content) {
+                        Ok(()) => exported.push(path.display().to_string()),
+                        Err(e) => errors.push(format!("{e}")),
+                    }
+                }
+
+                if !exported.is_empty() {
+                    self.deployment_export_result =
+                        Some(format!("Exportados: {} archivo(s)", exported.len()));
+                } else if !errors.is_empty() {
+                    self.deployment_export_result =
+                        Some(format!("Error al exportar: {}", errors.join(", ")));
+                }
+            }
         }
         Task::none()
+    }
+
+    fn cancel_feature_edit(&mut self) {
+        self.editing_feature = None;
+        self.feature_edit_code.clear();
+        self.feature_edit_title.clear();
+        self.feature_edit_description.clear();
+        self.feature_edit_error = None;
+    }
+
+    fn move_feature(
+        &mut self,
+        feature_id: &FeatureId,
+        project_id: &ProjectId,
+        direction: MoveDirection,
+    ) {
+        if self.features.len() < 2 {
+            return;
+        }
+        let Some(pos) = self.features.iter().position(|f| f.id() == feature_id) else {
+            return;
+        };
+        let target = match direction {
+            MoveDirection::Up => pos.saturating_sub(1),
+            MoveDirection::Down => pos + 1,
+        };
+        if target == pos || target >= self.features.len() {
+            return;
+        }
+        self.features.swap(pos, target);
+        let ordered_ids: Vec<FeatureId> = self.features.iter().map(|f| f.id().clone()).collect();
+        if let Err(e) = self.feature_repo.reorder(project_id, &ordered_ids) {
+            error!("Error reordering features: {e}");
+            // Roll back the local view to match the (unchanged) DB.
+            self.features = self
+                .feature_repo
+                .list_by_project(project_id)
+                .unwrap_or_default();
+        }
     }
 
     pub fn view(&self) -> Element<'_, Message> {
@@ -869,6 +1760,20 @@ impl AppState {
                 &self.feature_code,
                 &self.feature_title,
                 self.feature_error.as_deref(),
+                crate::ui::screens::features::FeatureEditDraft {
+                    editing: self.editing_feature.as_ref(),
+                    code: &self.feature_edit_code,
+                    title: &self.feature_edit_title,
+                    description: &self.feature_edit_description,
+                    error: self.feature_edit_error.as_deref(),
+                },
+                crate::ui::screens::features::FeatureAiState {
+                    loading: self.ai_loading,
+                    configured: self.ai_assistant.is_configured(),
+                    suggestion: self.ai_suggestion.as_deref(),
+                    suggestion_label: self.ai_suggestion_label.as_deref(),
+                    error: self.ai_error.as_deref(),
+                },
             ),
             Screen::Rules(project_id, feature_id) => rules_screen(
                 project_id,
@@ -879,6 +1784,12 @@ impl AppState {
                 &self.rule_title,
                 &self.rule_desc,
                 self.rule_error.as_deref(),
+                crate::ui::screens::rules::RuleAiState {
+                    loading: self.ai_loading,
+                    configured: self.ai_assistant.is_configured(),
+                    suggestion: self.ai_rule_suggestion.as_ref(),
+                    error: self.ai_error.as_deref(),
+                },
             ),
             Screen::ScenarioReview(project_id) => {
                 let flow_state = self.current_flow_state();
@@ -923,6 +1834,62 @@ impl AppState {
                 self.ai_assistant.is_configured(),
                 self.ai_error.as_deref(),
             ),
+            Screen::Team(project_id) => team_screen(
+                project_id,
+                &self.team_members,
+                &self.team_member_name,
+                &self.team_member_role,
+                &self.team_member_email,
+                self.team_error.as_deref(),
+            ),
+            Screen::Analysis(project_id) => analysis_screen(
+                project_id,
+                &self.nf_requirements,
+                &self.nf_desc_draft,
+                &self.nf_category,
+                &self.nf_criteria_draft,
+                &self.nf_priority,
+                self.nf_error.as_deref(),
+                &self.risk_items,
+                &self.risk_desc_draft,
+                &self.risk_probability,
+                &self.risk_impact,
+                &self.risk_mitigation_draft,
+                self.risk_error.as_deref(),
+            ),
+            Screen::Design(project_id) => design_patterns_screen(
+                project_id,
+                self.pattern_preview.as_deref(),
+                self.solid_preview.as_deref(),
+                self.design_export_result.as_deref(),
+            ),
+            Screen::Tasks(project_id) => tasks_screen(
+                project_id,
+                &self.tasks,
+                &self.team_members,
+                &self.backlog_stage_filter,
+                &self.backlog_status_filter,
+                self.backlog_json_export_result.as_deref(),
+            ),
+            Screen::Validation(project_id) => validation_checklist_screen(
+                project_id,
+                &self.actors,
+                &self.features,
+                &self.rules,
+                &self.nf_requirements,
+                &self.risk_items,
+                self.feature_preview.is_some(),
+                self.tdd_preview.is_some(),
+                self.validation_export_result.as_deref(),
+            ),
+            Screen::Audit(project_id) => audit_screen(
+                project_id,
+                self.audit_preview.as_deref(),
+                self.audit_export_result.as_deref(),
+            ),
+            Screen::Deployment(project_id) => {
+                deployment_screen(project_id, self.deployment_export_result.as_deref())
+            }
         };
 
         let ai = build_ai_panel(
@@ -1327,7 +2294,14 @@ fn screen_project_id(screen: &Screen) -> Option<&ProjectId> {
         | Screen::Features(id)
         | Screen::ScenarioReview(id)
         | Screen::TddPlan(id)
-        | Screen::FormalSpec(id) => Some(id),
+        | Screen::FormalSpec(id)
+        | Screen::Team(id)
+        | Screen::Analysis(id)
+        | Screen::Design(id)
+        | Screen::Tasks(id)
+        | Screen::Validation(id)
+        | Screen::Audit(id)
+        | Screen::Deployment(id) => Some(id),
         Screen::Rules(id, _) => Some(id),
         Screen::Home | Screen::NewProject | Screen::AiSettings => None,
     }
@@ -1350,5 +2324,145 @@ fn resolve_export_path(filename: &str) -> std::path::PathBuf {
         export_dir.join(filename)
     } else {
         std::path::PathBuf::from(filename)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct RuleImprovementSuggestion {
+    pub title: String,
+    pub description: String,
+}
+
+enum MoveDirection {
+    Up,
+    Down,
+}
+
+/// Parses the raw text returned by the AI for `suggest_rule_improvement`.
+///
+/// The prompt asks the model to respond with two labelled lines:
+///
+///     TÍTULO: <title>
+///     DESCRIPCIÓN: <description>
+///
+/// This function splits the response on those labels, tolerates extra
+/// whitespace, and falls back to keeping the entire text in the description
+/// if the model didn't follow the format (or returned an empty title).
+pub fn parse_rule_improvement(text: &str) -> RuleImprovementSuggestion {
+    let mut title = String::new();
+    let mut description = String::new();
+    let mut in_description = false;
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            if in_description && !description.is_empty() {
+                description.push('\n');
+            }
+            continue;
+        }
+        if let Some(rest) = strip_label(trimmed, "TÍTULO") {
+            if !in_description {
+                title = rest.trim().to_owned();
+            }
+        } else if let Some(rest) = strip_label(trimmed, "DESCRIPCIÓN") {
+            in_description = true;
+            description = rest.trim().to_owned();
+        } else if in_description {
+            if !description.is_empty() {
+                // Preserve line breaks in multi-line descriptions while
+                // still joining accidental single-line continuations with
+                // a space.
+                let last_char = description.chars().last();
+                let needs_separator = !matches!(last_char, Some('\n') | Some(' ') | None);
+                if needs_separator {
+                    description.push('\n');
+                }
+            }
+            description.push_str(trimmed);
+        }
+    }
+    if title.is_empty() {
+        return RuleImprovementSuggestion {
+            title: String::new(),
+            description: text.trim().to_owned(),
+        };
+    }
+    RuleImprovementSuggestion { title, description }
+}
+
+fn strip_label<'a>(line: &'a str, label: &str) -> Option<&'a str> {
+    // Case-insensitive prefix match on the label followed by ":" or "：".
+    // We must slice on char boundaries (not byte offsets) because the label
+    // may contain multi-byte chars (e.g. the Í in TÍTULO).
+    let line = line.trim_start();
+    let prefix_chars: Vec<char> = label.chars().collect();
+    let prefix_byte_len: usize = prefix_chars.iter().map(|c| c.len_utf8()).sum();
+    if line.len() < prefix_byte_len {
+        return None;
+    }
+    let line_prefix = &line[..prefix_byte_len];
+    let label_lower = label.to_lowercase();
+    let line_prefix_lower = line_prefix.to_lowercase();
+    if line_prefix_lower != label_lower {
+        return None;
+    }
+    let after = line[prefix_byte_len..].trim_start();
+    if let Some(rest) = after.strip_prefix(':') {
+        return Some(rest.trim_start());
+    }
+    if let Some(rest) = after.strip_prefix('：') {
+        return Some(rest.trim_start());
+    }
+    None
+}
+
+#[cfg(test)]
+mod rule_improvement_parser_tests {
+    use super::parse_rule_improvement;
+
+    #[test]
+    fn parses_well_formed_response() {
+        let raw = "TÍTULO: El correo del técnico debe ser único en el sistema\n\nDESCRIPCIÓN: El sistema rechaza cualquier intento de registrar o actualizar un técnico con un correo que ya exista para otro técnico activo.";
+        let parsed = parse_rule_improvement(raw);
+        assert_eq!(
+            parsed.title,
+            "El correo del técnico debe ser único en el sistema"
+        );
+        assert!(parsed.description.starts_with("El sistema rechaza"));
+    }
+
+    #[test]
+    fn handles_extra_whitespace_and_blank_lines() {
+        let raw = "   TÍTULO:   Título limpio  \n\n\n  DESCRIPCIÓN:   Texto con espacios sobrantes.\nSegunda línea de la descripción.";
+        let parsed = parse_rule_improvement(raw);
+        assert_eq!(parsed.title, "Título limpio");
+        assert_eq!(
+            parsed.description,
+            "Texto con espacios sobrantes.\nSegunda línea de la descripción."
+        );
+    }
+
+    #[test]
+    fn falls_back_to_full_text_when_format_missing() {
+        let raw = "El correo debe ser único, no se permiten duplicados";
+        let parsed = parse_rule_improvement(raw);
+        assert_eq!(parsed.title, "");
+        assert_eq!(parsed.description, raw);
+    }
+
+    #[test]
+    fn description_only_with_title_label() {
+        let raw = "TÍTULO: Título sugerido";
+        let parsed = parse_rule_improvement(raw);
+        assert_eq!(parsed.title, "Título sugerido");
+        assert_eq!(parsed.description, "");
+    }
+
+    #[test]
+    fn accepts_fullwidth_colon() {
+        let raw = "TÍTULO：Título\n\nDESCRIPCIÓN：Detalle";
+        let parsed = parse_rule_improvement(raw);
+        assert_eq!(parsed.title, "Título");
+        assert_eq!(parsed.description, "Detalle");
     }
 }

@@ -6,7 +6,7 @@ use iced::{
 use specforge_bdd::domain::project::Project;
 
 use crate::ui::{
-    components::progress_card::progress_card,
+    components::{help_panel::help_panel, progress_card::progress_card},
     message::Message,
     theme::{CONTENT_BG, HINT_COLOR},
 };
@@ -18,6 +18,16 @@ pub fn project_detail_screen<'a>(
     progress_percent: u8,
 ) -> Element<'a, Message> {
     let heading = text("Información del proyecto").size(22);
+
+    let guide = help_panel(
+        "Paso 1 de 6 — Información general",
+        &[
+            "El objetivo describe el problema que el sistema debe resolver.",
+            "Sé concreto: ej. 'Permitir a los técnicos agendar citas desde su celular'.",
+            "Este texto aparecerá en el README y la especificación exportada.",
+            "Cuando termines, avanza a 'Registrar actores' con el botón →.",
+        ],
+    );
 
     let name_row = row![
         text("Nombre:").size(14).width(140),
@@ -62,6 +72,7 @@ pub fn project_detail_screen<'a>(
 
     let content = column![
         heading,
+        guide,
         name_row,
         level_row,
         objective_field,

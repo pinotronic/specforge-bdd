@@ -6,6 +6,7 @@ use iced::{
 use specforge_bdd::domain::ids::ProjectId;
 
 use crate::ui::{
+    components::help_panel::help_panel,
     message::Message,
     theme::{CONTENT_BG, HINT_COLOR},
 };
@@ -17,6 +18,17 @@ pub fn scenario_review_screen<'a>(
     next_action: String,
 ) -> Element<'a, Message> {
     let heading = text("Revisión y generación de escenarios").size(22);
+
+    let guide = help_panel(
+        "Paso 5 de 6 — Escenarios Gherkin",
+        &[
+            "Los escenarios describen el comportamiento en formato Dado/Cuando/Entonces.",
+            "1. Presiona 'Generar vista previa' para ver el Gherkin generado desde tus reglas.",
+            "2. Revisa que cada escenario sea claro y tenga un resultado observable.",
+            "3. Presiona 'Exportar' para guardar el archivo .feature en disco.",
+            "✨ 'Sugerir escenarios con IA' propone casos adicionales (requiere proveedor configurado).",
+        ],
+    );
 
     let hint = text(next_action)
         .size(13)
@@ -97,6 +109,7 @@ pub fn scenario_review_screen<'a>(
 
     let content = column![
         heading,
+        guide,
         hint,
         generate_btn,
         preview_widget,

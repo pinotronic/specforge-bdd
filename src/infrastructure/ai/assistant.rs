@@ -32,6 +32,27 @@ pub struct CoherenceInput {
     pub features_and_rules: Vec<String>,
 }
 
+#[derive(Debug, Clone)]
+pub struct FeatureTitleSuggestionInput {
+    pub feature_code: String,
+    pub current_title: String,
+    pub project_name: String,
+    pub project_objective: String,
+    pub existing_features: Vec<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct RuleImprovementInput {
+    pub rule_code: String,
+    pub current_title: String,
+    pub current_description: String,
+    pub feature_code: String,
+    pub feature_title: String,
+    pub project_name: String,
+    pub project_objective: String,
+    pub existing_rules: Vec<String>,
+}
+
 // ── assistant ─────────────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone)]
@@ -79,6 +100,20 @@ impl AiAssistant {
 
     pub async fn review_coherence(&self, input: CoherenceInput) -> Result<String, String> {
         self.complete(&prompt_coherence(&input)).await
+    }
+
+    pub async fn suggest_feature_title(
+        &self,
+        input: FeatureTitleSuggestionInput,
+    ) -> Result<String, String> {
+        self.complete(&prompt_feature_title(&input)).await
+    }
+
+    pub async fn suggest_rule_improvement(
+        &self,
+        input: RuleImprovementInput,
+    ) -> Result<String, String> {
+        self.complete(&prompt_rule_improvement(&input)).await
     }
 
     async fn complete(&self, prompt: &str) -> Result<String, String> {
@@ -200,6 +235,81 @@ Si las especificaciones son coherentes, indícalo.",
     )
 }
 
+fn prompt_feature_title(input: &FeatureTitleSuggestionInput) -> String {
+    let existing = if input.existing_features.is_empty() {
+        "ninguna registrada todavía".to_owned()
+    } else {
+        input.existing_features.join(", ")
+    };
+    format!(
+        "Eres un analista de sistemas con experiencia en captura de requisitos BDD. \
+Debes proponer UN ÚNICO título alternativo, en español, para una funcionalidad del sistema.
+
+Sistema: {name}
+Objetivo del sistema: {objective}
+Código de la funcionalidad: {code}
+Título actual (puede estar vacío o ser vago): {current}
+Funcionalidades ya registradas (evita duplicar o solapar): {existing}
+
+Reglas estrictas:
+- Devuelve SOLO el título propuesto, sin comillas, sin prefijos tipo \"Título:\", sin explicaciones.
+- Entre 3 y 8 palabras.
+- Estilo imperativo o infinitivo, orientado al usuario del sistema (ej: \"Registrar técnicos\", \"Consultar agenda del día\", \"Exportar reportes a PDF\").
+- Debe ser específico y diferenciarse de las funcionalidades ya registradas.
+- No inventes actores ni detalles que no se infieran del objetivo del sistema.
+
+Título propuesto:",
+        name = input.project_name,
+        objective = input.project_objective,
+        code = input.feature_code,
+        current = input.current_title,
+        existing = existing
+    )
+}
+
+fn prompt_rule_improvement(input: &RuleImprovementInput) -> String {
+    let existing = if input.existing_rules.is_empty() {
+        "ninguna registrada todavía".to_owned()
+    } else {
+        input.existing_rules.join("\n  - ")
+    };
+    format!(
+        "Eres un analista de sistemas con experiencia en captura de requisitos BDD. \
+Debes mejorar el TÍTULO y la DESCRIPCIÓN de una regla de negocio del sistema.
+
+Sistema: {name}
+Objetivo del sistema: {objective}
+Funcionalidad a la que pertenece: {feature_code} — {feature_title}
+
+Código de la regla: {rule_code}
+Título actual (puede estar vacío o ser vago): {current_title}
+Descripción actual (puede estar vacía o ser vaga): {current_description}
+
+Otras reglas ya registradas en esta funcionalidad (evita duplicar o solapar):
+  - {existing}
+
+Tu tarea es proponer una versión MEJORADA del título y la descripción siguiendo estas reglas:
+- El TÍTULO debe ser una oración corta (entre 4 y 12 palabras) que exprese la restricción con un sujeto claro (ej: \"El correo del técnico debe ser único en el sistema\"). Evita términos vagos como \"adecuado\", \"correctamente\", \"cuando sea posible\".
+- La DESCRIPCIÓN debe explicar en 1-3 oraciones en qué condiciones se aplica la regla, qué condiciones deben cumplirse y qué ocurre si se incumple. Usa un lenguaje concreto y medible.
+- Responde SIEMPRE en español.
+- No inventes actores, pantallas ni reglas que no se infieran del contexto.
+
+FORMATO OBLIGATORIO DE RESPUESTA (respeta EXACTAMENTE estas dos líneas, sin comillas ni prefijos adicionales):
+
+TÍTULO: <aquí el título mejorado>
+
+DESCRIPCIÓN: <aquí la descripción mejorada>",
+        name = input.project_name,
+        objective = input.project_objective,
+        feature_code = input.feature_code,
+        feature_title = input.feature_title,
+        rule_code = input.rule_code,
+        current_title = input.current_title,
+        current_description = input.current_description,
+        existing = existing
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -285,5 +395,74 @@ mod tests {
         });
         assert!(result.is_err());
         assert!(result.unwrap_err().contains("proveedor"));
+    }
+
+    #[test]
+    fn feature_title_prompt_includes_context_and_code() {
+        let input = FeatureTitleSuggestionInput {
+            feature_code: "FUN-005".to_owned(),
+            current_title: "funcion".to_owned(),
+            project_name: "Agenda médica".to_owned(),
+            project_objective: "Agendar citas entre doctores y pacientes".to_owned(),
+            existing_features: vec!["FUN-001: Registrar doctores".to_owned()],
+        };
+        let p = prompt_feature_title(&input);
+        assert!(p.contains("FUN-005"));
+        assert!(p.contains("Agenda médica"));
+        assert!(p.contains("Agendar citas entre doctores y pacientes"));
+        assert!(p.contains("Registrar doctores"));
+        assert!(p.contains("Título propuesto"));
+    }
+
+    #[test]
+    fn feature_title_prompt_handles_empty_existing_features() {
+        let input = FeatureTitleSuggestionInput {
+            feature_code: "FUN-001".to_owned(),
+            current_title: String::new(),
+            project_name: "X".to_owned(),
+            project_objective: "Y".to_owned(),
+            existing_features: vec![],
+        };
+        let p = prompt_feature_title(&input);
+        assert!(p.contains("ninguna registrada todavía"));
+    }
+
+    #[test]
+    fn rule_improvement_prompt_includes_context_and_format() {
+        let input = RuleImprovementInput {
+            rule_code: "RN-001".to_owned(),
+            current_title: "correo unico".to_owned(),
+            current_description: "no duplicados".to_owned(),
+            feature_code: "FUN-005".to_owned(),
+            feature_title: "Registro de técnicos".to_owned(),
+            project_name: "Agenda médica".to_owned(),
+            project_objective: "Agendar citas".to_owned(),
+            existing_rules: vec!["RN-002: Teléfono obligatorio".to_owned()],
+        };
+        let p = prompt_rule_improvement(&input);
+        assert!(p.contains("RN-001"));
+        assert!(p.contains("FUN-005"));
+        assert!(p.contains("Registro de técnicos"));
+        assert!(p.contains("correo unico"));
+        assert!(p.contains("no duplicados"));
+        assert!(p.contains("RN-002"));
+        assert!(p.contains("TÍTULO: <"));
+        assert!(p.contains("DESCRIPCIÓN: <"));
+    }
+
+    #[test]
+    fn rule_improvement_prompt_handles_empty_existing_rules() {
+        let input = RuleImprovementInput {
+            rule_code: "RN-001".to_owned(),
+            current_title: "t".to_owned(),
+            current_description: "d".to_owned(),
+            feature_code: "FUN-001".to_owned(),
+            feature_title: "F".to_owned(),
+            project_name: "P".to_owned(),
+            project_objective: "O".to_owned(),
+            existing_rules: vec![],
+        };
+        let p = prompt_rule_improvement(&input);
+        assert!(p.contains("ninguna registrada todavía"));
     }
 }

@@ -17,6 +17,7 @@ pub struct Feature {
     actor_id: Option<ActorId>,
     expected_result: String,
     status: ValidationStatus,
+    display_order: i64,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
 }
@@ -46,6 +47,7 @@ impl Feature {
             actor_id: None,
             expected_result: String::new(),
             status: ValidationStatus::Draft,
+            display_order: 0,
             created_at: now,
             updated_at: now,
         })
@@ -83,6 +85,10 @@ impl Feature {
         &self.status
     }
 
+    pub fn display_order(&self) -> i64 {
+        self.display_order
+    }
+
     pub fn created_at(&self) -> DateTime<Utc> {
         self.created_at
     }
@@ -115,6 +121,20 @@ impl Feature {
         Ok(())
     }
 
+    pub fn update_code(
+        &mut self,
+        code: impl Into<String>,
+        now: DateTime<Utc>,
+    ) -> Result<(), DomainError> {
+        let code = code.into();
+        if code.trim().is_empty() {
+            return Err(DomainError::EmptyCode);
+        }
+        self.code = code;
+        self.updated_at = now;
+        Ok(())
+    }
+
     pub fn update_description(&mut self, description: impl Into<String>, now: DateTime<Utc>) {
         self.description = description.into();
         self.updated_at = now;
@@ -128,6 +148,11 @@ impl Feature {
         self.expected_result = expected_result.into();
         self.updated_at = now;
     }
+
+    pub fn set_display_order(&mut self, display_order: i64, now: DateTime<Utc>) {
+        self.display_order = display_order;
+        self.updated_at = now;
+    }
 }
 
 pub(crate) struct FeatureRow {
@@ -139,6 +164,7 @@ pub(crate) struct FeatureRow {
     pub(crate) actor_id: Option<ActorId>,
     pub(crate) expected_result: String,
     pub(crate) status: super::enums::ValidationStatus,
+    pub(crate) display_order: i64,
     pub(crate) created_at: DateTime<Utc>,
     pub(crate) updated_at: DateTime<Utc>,
 }
@@ -154,6 +180,7 @@ impl Feature {
             actor_id: row.actor_id,
             expected_result: row.expected_result,
             status: row.status,
+            display_order: row.display_order,
             created_at: row.created_at,
             updated_at: row.updated_at,
         }
@@ -263,5 +290,63 @@ mod tests {
         feature.assign_actor(actor_id, now());
         feature.unassign_actor(now());
         assert!(feature.actor_id().is_none());
+    }
+
+    #[test]
+    fn feature_update_code_accepts_new_value() {
+        let mut feature = Feature::new(
+            FeatureId::new(),
+            ProjectId::new(),
+            "FUN-001",
+            "Registro",
+            now(),
+        )
+        .unwrap();
+        feature.update_code("FUN-XYZ", now()).unwrap();
+        assert_eq!(feature.code(), "FUN-XYZ");
+    }
+
+    #[test]
+    fn feature_update_code_rejects_empty() {
+        let mut feature = Feature::new(
+            FeatureId::new(),
+            ProjectId::new(),
+            "FUN-001",
+            "Registro",
+            now(),
+        )
+        .unwrap();
+        let err = feature.update_code("", now()).unwrap_err();
+        assert_eq!(err, DomainError::EmptyCode);
+        assert_eq!(feature.code(), "FUN-001");
+    }
+
+    #[test]
+    fn feature_update_code_rejects_whitespace() {
+        let mut feature = Feature::new(
+            FeatureId::new(),
+            ProjectId::new(),
+            "FUN-001",
+            "Registro",
+            now(),
+        )
+        .unwrap();
+        let err = feature.update_code("   ", now()).unwrap_err();
+        assert_eq!(err, DomainError::EmptyCode);
+    }
+
+    #[test]
+    fn feature_set_display_order_updates_field() {
+        let mut feature = Feature::new(
+            FeatureId::new(),
+            ProjectId::new(),
+            "FUN-001",
+            "Registro",
+            now(),
+        )
+        .unwrap();
+        assert_eq!(feature.display_order(), 0);
+        feature.set_display_order(42, now());
+        assert_eq!(feature.display_order(), 42);
     }
 }
