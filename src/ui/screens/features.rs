@@ -1,6 +1,6 @@
 use iced::{
     Background, Border, Element, Length,
-    widget::{button, column, container, row, scrollable, text, text_input},
+    widget::{button, column, container, row, scrollable, text, text_editor, text_input},
 };
 
 use specforge_bdd::domain::{feature::Feature, ids::ProjectId};
@@ -15,7 +15,7 @@ pub struct FeatureEditDraft<'a> {
     pub editing: Option<&'a specforge_bdd::domain::ids::FeatureId>,
     pub code: &'a str,
     pub title: &'a str,
-    pub description: &'a str,
+    pub description_content: &'a text_editor::Content,
     pub error: Option<&'a str>,
 }
 
@@ -25,13 +25,16 @@ pub struct FeatureAiState<'a> {
     pub suggestion: Option<&'a str>,
     pub suggestion_label: Option<&'a str>,
     pub error: Option<&'a str>,
+    pub for_description: bool,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn features_screen<'a>(
     project_id: &'a ProjectId,
     features: &'a [Feature],
     code: &'a str,
     title: &'a str,
+    description_content: &'a text_editor::Content,
     error: Option<&'a str>,
     edit: FeatureEditDraft<'a>,
     ai: FeatureAiState<'a>,
@@ -67,7 +70,7 @@ pub fn features_screen<'a>(
                     edit.editing,
                     edit.code,
                     edit.title,
-                    edit.description,
+                    edit.description_content,
                     edit.error,
                 )
             })
@@ -77,17 +80,30 @@ pub fn features_screen<'a>(
             .into()
     };
 
-    let ai_button_label = if ai.loading {
+    let ai_disabled = ai.loading || !ai.configured;
+    let title_ai_label = if ai.loading && !ai.for_description {
         "✨ Mejorando…"
     } else {
         "✨ Mejorar"
     };
-    let ai_disabled = ai.loading || !ai.configured;
-    let ai_button = button(text(ai_button_label).size(13))
+    let title_ai_button = button(text(title_ai_label).size(13))
         .on_press_maybe(if ai_disabled {
             None
         } else {
             Some(Message::AiSuggestFeatureTitle(project_id.clone()))
+        })
+        .padding([7, 12]);
+
+    let desc_ai_label = if ai.loading && ai.for_description {
+        "✨ Mejorando…"
+    } else {
+        "✨ Mejorar"
+    };
+    let desc_ai_button = button(text(desc_ai_label).size(13))
+        .on_press_maybe(if ai_disabled {
+            None
+        } else {
+            Some(Message::AiSuggestFeatureDescription(project_id.clone()))
         })
         .padding([7, 12]);
 
@@ -113,10 +129,25 @@ pub fn features_screen<'a>(
                     .padding([7, 10])
                     .size(14)
                     .width(Length::Fill),
-                ai_button,
+                title_ai_button,
             ]
             .spacing(6)
             .align_y(iced::Alignment::End),
+        ]
+        .spacing(4),
+        column![
+            text("Descripción").size(13),
+            row![
+                text_editor(description_content)
+                    .on_action(Message::FeatureDescriptionAction)
+                    .placeholder("Explica qué debe hacer esta funcionalidad…")
+                    .padding([7, 10])
+                    .size(14)
+                    .height(80),
+                desc_ai_button,
+            ]
+            .spacing(6)
+            .align_y(iced::Alignment::Start),
         ]
         .spacing(4),
     ]
@@ -124,11 +155,19 @@ pub fn features_screen<'a>(
     .width(Length::Fill);
 
     let ai_panel: Element<'a, Message> = if ai.loading {
-        column![text("✦ Mejorando título con IA…").size(12),]
-            .spacing(4)
-            .into()
+        let msg = if ai.for_description {
+            "✦ Mejorando descripción con IA…"
+        } else {
+            "✦ Mejorando título con IA…"
+        };
+        column![text(msg).size(12),].spacing(4).into()
     } else if let Some(suggestion) = ai.suggestion {
         let label = ai.suggestion_label.unwrap_or("Sugerencia de IA");
+        let apply_msg = if ai.for_description {
+            Message::AiApplyFeatureDescriptionSuggestion(suggestion.to_owned())
+        } else {
+            Message::AiApplyFeatureTitleSuggestion(suggestion.to_owned())
+        };
         column![
             text(label).size(12),
             text(suggestion)
@@ -141,9 +180,7 @@ pub fn features_screen<'a>(
                     .on_press(Message::AiClearSuggestion)
                     .padding([4, 10]),
                 button(text("Usar sugerencia").size(12))
-                    .on_press(Message::AiApplyFeatureTitleSuggestion(
-                        suggestion.to_owned()
-                    ))
+                    .on_press(apply_msg)
                     .padding([4, 10]),
             ]
             .spacing(8)
@@ -194,7 +231,7 @@ pub fn features_screen<'a>(
         .spacing(8),
     ]
     .spacing(20)
-    .width(Length::Fixed(360.0))
+    .width(Length::Fixed(290.0))
     .height(Length::Fill);
 
     let list_pane = column![feat_list]
@@ -230,7 +267,7 @@ fn render_feature_row<'a>(
     editing_feature: Option<&'a specforge_bdd::domain::ids::FeatureId>,
     edit_code: &'a str,
     edit_title: &'a str,
-    edit_description: &'a str,
+    edit_description_content: &'a text_editor::Content,
     edit_error: Option<&'a str>,
 ) -> Element<'a, Message> {
     let is_editing = editing_feature == Some(f.id());
@@ -261,11 +298,12 @@ fn render_feature_row<'a>(
             .spacing(10),
             column![
                 text("Descripción (opcional)").size(11),
-                text_input("Descripción", edit_description)
-                    .on_input(Message::EditFeatureDescriptionChanged)
+                text_editor(edit_description_content)
+                    .on_action(Message::EditFeatureDescriptionAction)
+                    .placeholder("Descripción")
                     .padding([5, 8])
                     .size(13)
-                    .width(Length::Fill),
+                    .height(60),
             ]
             .spacing(2),
             match edit_error {

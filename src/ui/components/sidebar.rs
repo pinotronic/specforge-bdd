@@ -1,6 +1,6 @@
 use iced::{
     Background, Border, Element, Length,
-    widget::{button, column, container, text},
+    widget::{button, column, container, scrollable, text},
 };
 
 use specforge_bdd::domain::ids::ProjectId;
@@ -102,7 +102,7 @@ pub fn sidebar<'a>(current: &Screen, project_id: Option<&'a ProjectId>) -> Eleme
 
     let col = column(items).spacing(2).padding(8);
 
-    container(col)
+    container(scrollable(col).height(Length::Fill))
         .width(200)
         .height(Length::Fill)
         .style(move |_theme| iced::widget::container::Style {

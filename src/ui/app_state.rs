@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex};
 use chrono::Utc;
 use directories::ProjectDirs;
 use iced::{Element, Task};
+use iced::widget::text_editor;
 use specforge_bdd::{
     domain::{
         actor::Actor,
@@ -33,8 +34,9 @@ use specforge_bdd::{
     },
     infrastructure::{
         ai::assistant::{
-            AiAssistant, AmbiguityInput, CoherenceInput, FeatureTitleSuggestionInput,
-            RuleImprovementInput, ScenarioSuggestionInput, StructureSuggestionInput,
+            AiAssistant, AmbiguityInput, CoherenceInput, FeatureDescriptionSuggestionInput,
+            FeatureTitleSuggestionInput, RuleImprovementInput, ScenarioSuggestionInput,
+            StructureSuggestionInput,
         },
         database::{
             connection, migrations, sqlite_actor_repository::SqliteActorRepository,
@@ -117,13 +119,15 @@ pub struct AppState {
     pub features: Vec<Feature>,
     pub feature_code: String,
     pub feature_title: String,
+    pub feature_description_content: text_editor::Content,
     pub feature_error: Option<String>,
+    pub ai_feature_description_mode: bool,
 
     // feature edit (inline, in the list)
     pub editing_feature: Option<FeatureId>,
     pub feature_edit_code: String,
     pub feature_edit_title: String,
-    pub feature_edit_description: String,
+    pub feature_edit_description_content: text_editor::Content,
     pub feature_edit_error: Option<String>,
 
     // rules list + form (for current feature)
@@ -268,11 +272,13 @@ impl Default for AppState {
             features: Vec::new(),
             feature_code: String::new(),
             feature_title: String::new(),
+            feature_description_content: text_editor::Content::new(),
             feature_error: None,
+            ai_feature_description_mode: false,
             editing_feature: None,
             feature_edit_code: String::new(),
             feature_edit_title: String::new(),
-            feature_edit_description: String::new(),
+            feature_edit_description_content: text_editor::Content::new(),
             feature_edit_error: None,
             current_feature: None,
             rules: Vec::new(),
@@ -558,6 +564,10 @@ impl AppState {
                 self.feature_title = s;
                 self.feature_error = None;
             }
+            Message::FeatureDescriptionAction(action) => {
+                self.feature_description_content.perform(action);
+                self.feature_error = None;
+            }
             Message::CreateFeature(project_id) => {
                 let now = Utc::now();
                 match Feature::new(
@@ -567,20 +577,27 @@ impl AppState {
                     &self.feature_title,
                     now,
                 ) {
-                    Ok(feature) => match self.feature_repo.create(&feature) {
-                        Ok(()) => {
-                            self.features = self
-                                .feature_repo
-                                .list_by_project(&project_id)
-                                .unwrap_or_default();
-                            self.feature_code.clear();
-                            self.feature_title.clear();
-                            self.save_status = SaveStatus::Saved;
+                    Ok(mut feature) => {
+                        let desc = self.feature_description_content.text();
+                        if !desc.trim().is_empty() {
+                            feature.update_description(desc.trim(), now);
                         }
-                        Err(e) => {
-                            self.feature_error = Some(format!("Error al guardar: {e}"));
+                        match self.feature_repo.create(&feature) {
+                            Ok(()) => {
+                                self.features = self
+                                    .feature_repo
+                                    .list_by_project(&project_id)
+                                    .unwrap_or_default();
+                                self.feature_code.clear();
+                                self.feature_title.clear();
+                                self.feature_description_content = text_editor::Content::new();
+                                self.save_status = SaveStatus::Saved;
+                            }
+                            Err(e) => {
+                                self.feature_error = Some(format!("Error al guardar: {e}"));
+                            }
                         }
-                    },
+                    }
                     Err(e) => {
                         self.feature_error = Some(e.to_string());
                     }
@@ -613,7 +630,7 @@ impl AppState {
                 {
                     self.feature_edit_code = f.code().to_owned();
                     self.feature_edit_title = f.title().to_owned();
-                    self.feature_edit_description = f.description().to_owned();
+                    self.feature_edit_description_content = text_editor::Content::with_text(f.description());
                     self.feature_edit_error = None;
                     self.editing_feature = Some(feature_id);
                 } else {
@@ -630,7 +647,7 @@ impl AppState {
                     {
                         self.feature_edit_code = f.code().to_owned();
                         self.feature_edit_title = f.title().to_owned();
-                        self.feature_edit_description = f.description().to_owned();
+                        self.feature_edit_description_content = text_editor::Content::with_text(f.description());
                         self.feature_edit_error = None;
                         self.editing_feature = Some(feature_id);
                     }
@@ -644,8 +661,8 @@ impl AppState {
                 self.feature_edit_title = s;
                 self.feature_edit_error = None;
             }
-            Message::EditFeatureDescriptionChanged(s) => {
-                self.feature_edit_description = s;
+            Message::EditFeatureDescriptionAction(action) => {
+                self.feature_edit_description_content.perform(action);
                 self.feature_edit_error = None;
             }
             Message::SaveFeatureEdit(project_id) => {
@@ -671,7 +688,8 @@ impl AppState {
                     self.feature_edit_error = Some(e.to_string());
                     return Task::none();
                 }
-                updated.update_description(&self.feature_edit_description, now);
+                let edit_desc = self.feature_edit_description_content.text();
+                updated.update_description(edit_desc.trim(), now);
                 match self.feature_repo.update(&updated) {
                     Ok(()) => {
                         self.features = self
@@ -984,6 +1002,7 @@ impl AppState {
                 self.ai_suggestion = None;
                 self.ai_suggestion_label = None;
                 self.ai_error = None;
+                self.ai_feature_description_mode = false;
             }
 
             // ── AI requests ───────────────────────────────────────────────
@@ -1088,6 +1107,49 @@ impl AppState {
                 }
                 self.ai_suggestion = None;
                 self.ai_suggestion_label = None;
+                self.ai_feature_description_mode = false;
+            }
+            Message::AiSuggestFeatureDescription(_project_id) => {
+                if self.ai_loading {
+                    return Task::none();
+                }
+                let input = FeatureDescriptionSuggestionInput {
+                    feature_code: self.feature_code.clone(),
+                    feature_title: self.feature_title.clone(),
+                    current_description: self.feature_description_content.text(),
+                    project_name: self
+                        .current_project
+                        .as_ref()
+                        .map(|p| p.name().to_owned())
+                        .unwrap_or_default(),
+                    project_objective: self
+                        .current_project
+                        .as_ref()
+                        .map(|p| p.objective().to_owned())
+                        .unwrap_or_default(),
+                };
+                let assistant = self.ai_assistant.clone();
+                self.ai_loading = true;
+                self.ai_suggestion = None;
+                self.ai_suggestion_label =
+                    Some("Sugerencia de descripción para funcionalidad".to_owned());
+                self.ai_error = None;
+                self.ai_feature_description_mode = true;
+                return Task::future(async move {
+                    match assistant.suggest_feature_description(input).await {
+                        Ok(t) => Message::AiSuggestionReady(t),
+                        Err(e) => Message::AiError(e),
+                    }
+                });
+            }
+            Message::AiApplyFeatureDescriptionSuggestion(text) => {
+                let cleaned = text.trim().to_owned();
+                if !cleaned.is_empty() {
+                    self.feature_description_content = text_editor::Content::with_text(&cleaned);
+                }
+                self.ai_suggestion = None;
+                self.ai_suggestion_label = None;
+                self.ai_feature_description_mode = false;
             }
             Message::AiSuggestRuleImprovement(_project_id, _feature_id) => {
                 if self.ai_loading {
@@ -1679,7 +1741,7 @@ impl AppState {
         self.editing_feature = None;
         self.feature_edit_code.clear();
         self.feature_edit_title.clear();
-        self.feature_edit_description.clear();
+        self.feature_edit_description_content = text_editor::Content::new();
         self.feature_edit_error = None;
     }
 
@@ -1759,12 +1821,13 @@ impl AppState {
                 &self.features,
                 &self.feature_code,
                 &self.feature_title,
+                &self.feature_description_content,
                 self.feature_error.as_deref(),
                 crate::ui::screens::features::FeatureEditDraft {
                     editing: self.editing_feature.as_ref(),
                     code: &self.feature_edit_code,
                     title: &self.feature_edit_title,
-                    description: &self.feature_edit_description,
+                    description_content: &self.feature_edit_description_content,
                     error: self.feature_edit_error.as_deref(),
                 },
                 crate::ui::screens::features::FeatureAiState {
@@ -1773,6 +1836,7 @@ impl AppState {
                     suggestion: self.ai_suggestion.as_deref(),
                     suggestion_label: self.ai_suggestion_label.as_deref(),
                     error: self.ai_error.as_deref(),
+                    for_description: self.ai_feature_description_mode,
                 },
             ),
             Screen::Rules(project_id, feature_id) => rules_screen(

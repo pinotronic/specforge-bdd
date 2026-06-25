@@ -42,6 +42,15 @@ pub struct FeatureTitleSuggestionInput {
 }
 
 #[derive(Debug, Clone)]
+pub struct FeatureDescriptionSuggestionInput {
+    pub feature_code: String,
+    pub feature_title: String,
+    pub current_description: String,
+    pub project_name: String,
+    pub project_objective: String,
+}
+
+#[derive(Debug, Clone)]
 pub struct RuleImprovementInput {
     pub rule_code: String,
     pub current_title: String,
@@ -107,6 +116,13 @@ impl AiAssistant {
         input: FeatureTitleSuggestionInput,
     ) -> Result<String, String> {
         self.complete(&prompt_feature_title(&input)).await
+    }
+
+    pub async fn suggest_feature_description(
+        &self,
+        input: FeatureDescriptionSuggestionInput,
+    ) -> Result<String, String> {
+        self.complete(&prompt_feature_description(&input)).await
     }
 
     pub async fn suggest_rule_improvement(
@@ -264,6 +280,33 @@ Título propuesto:",
         code = input.feature_code,
         current = input.current_title,
         existing = existing
+    )
+}
+
+fn prompt_feature_description(input: &FeatureDescriptionSuggestionInput) -> String {
+    format!(
+        "Eres un analista de sistemas con experiencia en captura de requisitos BDD. \
+Debes redactar o mejorar la DESCRIPCIÓN de una funcionalidad del sistema.
+
+Sistema: {name}
+Objetivo del sistema: {objective}
+Código de la funcionalidad: {code}
+Título de la funcionalidad: {title}
+Descripción actual (puede estar vacía o ser vaga): {current}
+
+Reglas estrictas:
+- Devuelve SOLO el texto de la descripción, sin comillas, sin prefijos tipo \"Descripción:\", sin explicaciones adicionales.
+- Entre 1 y 3 oraciones en español.
+- Explica QUÉ hace el sistema en esta funcionalidad, PARA QUIÉN es útil y CUÁL es el valor de negocio.
+- Usa lenguaje concreto y orientado al usuario final. Evita tecnicismos innecesarios.
+- No inventes actores, pantallas ni reglas que no se infieran del título y el objetivo del sistema.
+
+Descripción:",
+        name = input.project_name,
+        objective = input.project_objective,
+        code = input.feature_code,
+        title = input.feature_title,
+        current = input.current_description
     )
 }
 

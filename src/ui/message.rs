@@ -99,6 +99,7 @@ pub enum Message {
     // ── features ──────────────────────────────────────────────────────────
     FeatureCodeChanged(String),
     FeatureTitleChanged(String),
+    FeatureDescriptionAction(iced::widget::text_editor::Action),
     CreateFeature(ProjectId),
     DeleteFeature(FeatureId, ProjectId),
     MoveFeatureUp(FeatureId, ProjectId),
@@ -106,7 +107,7 @@ pub enum Message {
     StartEditFeature(FeatureId, ProjectId),
     EditFeatureCodeChanged(String),
     EditFeatureTitleChanged(String),
-    EditFeatureDescriptionChanged(String),
+    EditFeatureDescriptionAction(iced::widget::text_editor::Action),
     SaveFeatureEdit(ProjectId),
     CancelFeatureEdit,
 
@@ -161,6 +162,8 @@ pub enum Message {
     AiReviewCoherence(ProjectId),
     AiSuggestFeatureTitle(ProjectId),
     AiApplyFeatureTitleSuggestion(String),
+    AiSuggestFeatureDescription(ProjectId),
+    AiApplyFeatureDescriptionSuggestion(String),
     AiSuggestRuleImprovement(ProjectId, FeatureId),
     AiApplyRuleImprovement { title: String, description: String },
 
