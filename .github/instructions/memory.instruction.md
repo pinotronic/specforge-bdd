@@ -9,6 +9,7 @@ applyTo: '**'
 - Modularidad.
 - Evolución.
 - Aplicar TDD: Red, Green, Refactor.
+- Aplicar Principios SOLID.
 - Mantener dominio independiente de GUI y SQLite.
 - Realizar cambios pequeños y verificables.
 - Ejecutar pruebas con frecuencia.
